@@ -1,0 +1,2343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>海绵宝宝音 走你</title>
+<style>
+/* ============================================================
+   独立页面：上传粗混导出工具（剪切/降噪/EQ/混响/导出）
+   与 index.html 完全解耦，删除本文件不影响原耳训页面。
+   视觉沿用主站深色风格。
+   ============================================================ */
+:root {
+  --bg: #0f1520; --card: #1a2332; --card-2: #223047; --line: #2e3f5c;
+  --text: #e8eef7; --text-dim: #93a4bd; --accent: #38bdf8; --accent-dim: #0e7490;
+  --warn: #fbbf24; --danger: #f87171; --ok: #4ade80; --radius: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  line-height: 1.6; padding-bottom: env(safe-area-inset-bottom);
+}
+.container { max-width: 720px; margin: 0 auto; padding: 12px 12px 70px; }
+a { color: var(--accent); text-decoration: none; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.card h2 { font-size: 16px; margin-bottom: 6px; }
+.hint { font-size: 12.5px; color: var(--text-dim); }
+.notice {
+  font-size: 12.5px; color: var(--warn); background: rgba(251,191,36,.08);
+  border: 1px solid rgba(251,191,36,.3); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px;
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  padding: 12px 16px; font-size: 15px; border-radius: 10px; border: none;
+  background: var(--accent-dim); color: #fff; cursor: pointer; touch-action: manipulation;
+  min-height: 46px; text-decoration: none;
+}
+button.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: #06283a; font-weight: 700; }
+.btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+.btn.small { padding: 9px 12px; font-size: 13px; min-height: 38px; }
+.btn.playing { background: var(--danger); color: #fff; }
+.file-pick-wrap { position: relative; flex: 1; min-width: 180px; }
+.file-pick-wrap .btn { width: 100%; }
+.file-pick-wrap input[type=file] {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer; z-index: 2;
+}
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 34px; }
+input[type=number], input[type=text], select {
+  background: var(--card-2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 10px; font-size: 16px; width: 100%;
+}
+canvas { display: block; width: 100%; border-radius: 10px; background: #101827; touch-action: none; }
+label.check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+
+.band-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.band-chips button {
+  flex: 1 0 17%; min-width: 58px; padding: 9px 4px; font-size: 13px; border-radius: 8px;
+  background: var(--card-2); color: var(--text); border: 1px solid var(--line); cursor: pointer;
+}
+.band-chips button.sel { background: var(--accent); color: #06283a; font-weight: 700; border-color: var(--accent); }
+.band-chips button.off { opacity: .56; }
+/* 启用但未选中的滤波器：绿色描边 + 圆点，表示仍在作用（与主站一致） */
+.band-chips button.on {
+  border-color: var(--ok); color: var(--ok); background: rgba(74,222,128,.12);
+  font-weight: 700; opacity: 1;
+}
+.band-chips button.on::after { content: ' ●'; font-size: 9px; vertical-align: 2px; }
+
+.tabs button { min-height: 44px; }
+#mainTabs { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); }
+#mainTabs button { min-width: 0; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+.pill {
+  text-align: center; font-size: 14px; font-weight: 700;
+  padding: 9px 12px; border-radius: 10px; margin: 8px 0;
+  background: var(--card-2); border: 1px solid var(--line); color: var(--text-dim);
+}
+.pill.flat { background: rgba(56,189,248,.14); border-color: #38bdf8; color: #7dd3fc; }
+.pill.proc { background: rgba(251,146,60,.16); border-color: #fb923c; color: #fdba74; }
+.pill.busy { background: rgba(251,191,36,.14); border-color: var(--warn); color: #fde68a; }
+.pill.ok   { background: rgba(74,222,128,.14); border-color: var(--ok); color: #86efac; }
+.pill.bad  { background: rgba(248,113,113,.14); border-color: var(--danger); color: #fca5a5; }
+
+.slider-row { margin: 8px 0 2px; }
+.slider-row .lab { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-dim); }
+.slider-row .lab b { color: var(--text); font-weight: 600; }
+
+.mini-eq-tabs { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 6px; margin: 8px 0; }
+.bell-tabs { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 6px; margin: 0 0 8px; }
+.bell-tabs button, .mini-eq-tabs button {
+  min-width: 0; min-height: 38px; padding: 6px 3px; font-size: 12px; border-radius: 7px;
+  background: var(--card-2); color: var(--text); border: 1px solid var(--line); cursor: pointer;
+}
+.bell-tabs button.sel, .mini-eq-tabs button.sel { background: var(--accent); color: #06283a; font-weight: 700; border-color: var(--accent); }
+.bell-tabs button.off, .mini-eq-tabs button.off { opacity: .56; }
+.mini-eq-tabs button.on {
+  border-color: var(--ok); color: var(--ok); background: rgba(74,222,128,.12); font-weight: 700; opacity: 1;
+}
+.mini-eq-tabs button.on::after { content: ' ●'; font-size: 9px; vertical-align: 2px; }
+.bell-tabs button.add { border-style: dashed; color: var(--text-dim); }
+
+/* 实时对比按钮：after=蓝(听处理后) / before=橙(听处理前) */
+.cmp-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 6px; margin: 6px 0; }
+.cmp-row button.cmp { min-height: 42px; }
+button.cmp.after { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,.12); font-weight: 700; }
+button.cmp.before { border-color: var(--warn); color: var(--warn); background: rgba(251,146,60,.16); font-weight: 700; }
+/* Pre/Post 探测切换 */
+.prepost { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.prepost button {
+  padding: 6px 12px; font-size: 12px; border-radius: 7px; cursor: pointer;
+  background: var(--card-2); color: var(--text-dim); border: 1px solid var(--line);
+}
+.prepost button.sel { background: var(--accent); color: #06283a; font-weight: 700; border-color: var(--accent); }
+.file-meta { font-size: 12.5px; color: var(--text-dim); line-height: 1.7; margin-top: 6px; word-break: break-all; }
+.progress-wrap { background: var(--card-2); border-radius: 8px; height: 14px; overflow: hidden; margin: 8px 0; display: none; }
+.progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width .15s; }
+@media (max-width: 430px) {
+  .bell-tabs { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .cmp-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #mainTabs { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header style="display:flex;justify-content:space-between;align-items:center;padding:10px 2px;">
+    <div>
+      <div style="font-size:19px;font-weight:700;">🧽 海绵宝宝音 走你</div>
+      <div class="hint">剪切 · Gate · EQ · Chorus · 混响 · 导出（纯本机处理）</div>
+    </div>
+    <div class="row" style="justify-content:flex-end;">
+      <a href="./mix-export.html" class="hint">普通导出页</a>
+      <a href="./index.html" class="hint">← 返回耳训</a>
+    </div>
+  </header>
+
+  <p class="notice">
+    📱 建议用于<b>短视频 / 练习片段</b>：手机端建议处理 <b>30 - 90 秒</b>音频；
+    整首歌也能导出，但渲染和 MP3 编码会明显变慢，处理期间请勿切出页面。
+  </p>
+
+  <!-- ================= 上传 / 试听 ================= -->
+  <div class="card">
+    <div class="row">
+      <div class="file-pick-wrap">
+        <button class="btn primary" id="pickBtn" type="button" tabindex="-1">📂 选择音频文件</button>
+        <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac">
+      </div>
+    </div>
+    <div class="file-meta" id="fileMeta">未选择文件。支持 mp3 / wav / m4a / aac / flac（以浏览器解码能力为准）。</div>
+    <div class="pill" id="statusPill">⏹ 未加载音频</div>
+    <canvas id="playWave" height="70"></canvas>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn primary grow" id="playPauseBtn" disabled>▶ 播放</button>
+      <button class="btn ghost" id="stopBtn">⏹ 停止</button>
+    </div>
+    <p class="hint" style="margin-top:8px;">实时对比（点一下即时切换，<b>不会重新播放</b>，方便盲听前后）：</p>
+    <div class="cmp-row">
+      <button class="btn ghost small cmp" id="cmpAll" data-cmp="all">总效果：后</button>
+      <button class="btn ghost small cmp" id="cmpGate" data-cmp="gate">Gate：后</button>
+      <button class="btn ghost small cmp" id="cmpEq" data-cmp="eq">EQ：后</button>
+      <button class="btn ghost small cmp" id="cmpChorus" data-cmp="chorus">Chorus：后</button>
+      <button class="btn ghost small cmp" id="cmpRev" data-cmp="rev">混响：后</button>
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>试听音量</span><b id="volLab">70%</b></div>
+      <input type="range" id="volRange" min="0" max="100" value="70">
+    </div>
+  </div>
+
+  <!-- ================= 模板 ================= -->
+  <div class="card">
+    <h2>🎯 模板</h2>
+    <div class="row">
+      <select id="presetSelect" class="grow"></select>
+      <button class="btn ghost small" id="presetApply">应用</button>
+      <button class="btn ghost small" id="presetDelete">删除</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <input type="text" id="presetName" class="grow" placeholder="模板名称（如：明亮人声）">
+      <button class="btn small primary" id="presetSave">保存当前为模板</button>
+    </div>
+    <p class="hint" style="margin-top:6px;">模板保存在当前浏览器（localStorage），换浏览器或清缓存会丢失；内置"歌手预设"不可删除。</p>
+  </div>
+
+  <!-- ================= 选项卡 ================= -->
+  <div class="band-chips tabs" id="mainTabs">
+    <button data-tab="cut" class="sel">✂️ 剪切</button>
+    <button data-tab="gate">🔇 Gate</button>
+    <button data-tab="eq">🎚 EQ</button>
+    <button data-tab="chorus">🌀 Chorus</button>
+    <button data-tab="verb">🌊 混响</button>
+    <button data-tab="exp">💾 导出</button>
+  </div>
+
+  <!-- ========== 剪切 ========== -->
+  <div class="card panel active" id="panel-cut">
+    <h2>剪切（后续 Gate / EQ / Chorus / 混响 / 导出只处理保留的片段）</h2>
+    <div class="band-chips" id="cutMode">
+      <button data-mode="keep" class="sel">保留区间</button>
+      <button data-mode="remove">删除中间区间</button>
+    </div>
+    <canvas id="waveCanvas" height="96"></canvas>
+    <p class="hint" id="cutInfo" style="margin-top:6px;">上传音频后可剪切。</p>
+
+    <div id="cutKeepUi">
+      <div class="slider-row">
+        <div class="lab"><span>Start 起点</span><b id="cutStartLab">0.0s</b></div>
+        <input type="range" id="cutStartRange" min="0" max="1000" value="0">
+      </div>
+      <div class="slider-row">
+        <div class="lab"><span>End 终点</span><b id="cutEndLab">--</b></div>
+        <input type="range" id="cutEndRange" min="0" max="1000" value="1000">
+      </div>
+      <div class="row">
+        <input type="number" id="cutStartNum" class="grow" min="0" step="0.1" placeholder="Start 秒" inputmode="decimal">
+        <input type="number" id="cutEndNum" class="grow" min="0" step="0.1" placeholder="End 秒" inputmode="decimal">
+      </div>
+    </div>
+
+    <div id="cutRemoveUi" style="display:none;">
+      <p class="hint">删除 Cut Start → Cut End 之间的一段，前后两段会<b>拼接为一个连续片段</b>。</p>
+      <div class="slider-row">
+        <div class="lab"><span>Cut Start 删除起点</span><b id="rmStartLab">0.0s</b></div>
+        <input type="range" id="rmStartRange" min="0" max="1000" value="300">
+      </div>
+      <div class="slider-row">
+        <div class="lab"><span>Cut End 删除终点</span><b id="rmEndLab">--</b></div>
+        <input type="range" id="rmEndRange" min="0" max="1000" value="600">
+      </div>
+      <div class="row">
+        <input type="number" id="rmStartNum" class="grow" min="0" step="0.1" placeholder="Cut Start 秒" inputmode="decimal">
+        <input type="number" id="rmEndNum" class="grow" min="0" step="0.1" placeholder="Cut End 秒" inputmode="decimal">
+      </div>
+    </div>
+
+    <div class="band-chips">
+      <button data-quick="15">前15秒</button>
+      <button data-quick="30">前30秒</button>
+      <button data-quick="60">前60秒</button>
+      <button data-quick="90">前90秒</button>
+      <button data-quick="all">全长</button>
+    </div>
+    <div class="row">
+      <button class="btn ghost grow" id="cutPreviewBtn" disabled>▶ 试听保留片段</button>
+      <button class="btn ghost" id="cutStopBtn">⏹ 停止</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn primary grow" id="cutApplyBtn" disabled>✂️ 应用剪切</button>
+      <button class="btn ghost" id="cutResetBtn">重置剪切</button>
+    </div>
+    <p class="hint" style="margin-top:6px;">试听"处理后"或导出时会自动应用当前剪切设置。</p>
+  </div>
+
+  <!-- ========== 降噪 ========== -->
+  <div class="card panel" id="panel-gate">
+    <h2>Gate 门（压低底噪 / 空白段噪声）</h2>
+    <p class="hint">噪声门 / Expander 原理，适合压低<b>底噪和空白段噪声</b>；不是 AI 人声降噪，请勿期待去除持续强噪声。</p>
+    <canvas id="gateCanvas" height="180"></canvas>
+    <p class="hint">调音台式动态曲线：横轴是输入电平，纵轴是输出电平；<b>黄线</b>是 Threshold，移动点是 Gate 实际检测值。</p>
+    <label class="check" style="margin:10px 0;">
+      <input type="checkbox" id="gateOn">
+      <span>启用 Gate（默认关闭）</span>
+    </label>
+    <div class="slider-row">
+      <div class="lab"><span>Threshold 门限</span><b id="gateThLab">-45dB</b></div>
+      <input type="range" id="gateTh" min="-100" max="0" value="-45">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Reduction 压低量</span><b id="gateRedLab">80dB（静音）</b></div>
+      <input type="range" id="gateRed" min="0" max="80" value="80">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Ratio 扩展比率</span><b id="gateRatioLab">∞:1（硬门）</b></div>
+      <input type="range" id="gateRatio" min="1" max="20" value="20">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Attack 开启</span><b id="gateAtkLab">5ms</b></div>
+      <input type="range" id="gateAtk" min="1" max="50" value="5">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Hold 保持</span><b id="gateHoldLab">60ms</b></div>
+      <input type="range" id="gateHold" min="0" max="500" value="60">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Release 关闭</span><b id="gateRelLab">120ms</b></div>
+      <input type="range" id="gateRel" min="20" max="500" value="120">
+    </div>
+    <p class="hint" id="gateStatus"></p>
+  </div>
+
+  <!-- ========== EQ ========== -->
+  <div class="card panel" id="panel-eq">
+    <div class="row" style="justify-content:space-between;">
+      <h2>主 EQ（与耳训页同款操作）</h2>
+      <button class="btn ghost small" id="eqToggleBtn">EQ 取消</button>
+    </div>
+    <div class="mini-eq-tabs" id="eqFilterTabs">
+      <button data-filter="highpass">低切</button>
+      <button data-filter="lowshelf">低搁架</button>
+      <button data-filter="bell" class="sel">钟型</button>
+      <button data-filter="highshelf">高搁架</button>
+      <button data-filter="lowpass">高切</button>
+    </div>
+    <div class="bell-tabs" id="eqBellTabs"></div>
+    <div class="slider-row" id="eqQRow">
+      <div class="lab"><span>Q 值</span><b id="eqQLab">Q 1.9</b></div>
+      <input type="range" id="eqQ" min="0" max="100" value="53">
+    </div>
+    <div class="prepost" data-rta="eq">
+      <span class="hint">RTA 探测：</span>
+      <button data-pp="pre">Pre EQ前</button>
+      <button data-pp="post" class="sel">Post EQ后</button>
+    </div>
+    <canvas id="eqCanvas" height="250"></canvas>
+    <div class="band-chips" id="eqBandChips"></div>
+    <p class="hint">播放后曲线下方会显示实时频谱（RTA）；Pre = EQ 处理前，Post = 处理后。</p>
+  </div>
+
+  <!-- ========== Chorus ========== -->
+  <div class="card panel" id="panel-chorus">
+    <div class="row" style="justify-content:space-between;">
+      <h2>Chorus（位于主 EQ 之后、混响之前）</h2>
+      <label class="check">
+        <input type="checkbox" id="chorusOn" checked>
+        <span>启用</span>
+      </label>
+    </div>
+    <p class="hint">已按 SpongeBob Ukulele 参数设为默认值；调整时会立即作用于试听和导出。</p>
+    <div class="slider-row">
+      <div class="lab"><span>Chorus Length 延迟长度</span><b id="chLengthLab">80 ms</b></div>
+      <input type="range" id="chLength" min="5" max="120" value="80">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Number Of Voices 声部数</span><b id="chVoicesLab">1</b></div>
+      <input type="range" id="chVoices" min="1" max="4" value="1">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Rate 调制速率</span><b id="chRateLab">4.2 Hz</b></div>
+      <input type="range" id="chRate" min="1" max="100" value="42">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Pitch Fudge Factor 音高漂移</span><b id="chFudgeLab">0.13</b></div>
+      <input type="range" id="chFudge" min="0" max="50" value="13">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Wet Mix 效果声</span><b id="chWetLab">-14 dB</b></div>
+      <input type="range" id="chWet" min="-40" max="0" value="-14">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><span>Dry Mix 原声</span><b id="chDryLab">-4 dB</b></div>
+      <input type="range" id="chDry" min="-40" max="0" value="-4">
+    </div>
+    <p class="hint">Pitch Fudge 控制延迟的漂移幅度；声部数增加时会自动分摊湿声增益，避免突然过响。</p>
+  </div>
+
+  <!-- ========== 混响 ========== -->
+  <div class="card panel" id="panel-verb">
+    <h2>混响（卷积式，返回声可单独 EQ）</h2>
+    <div class="band-chips" id="verbType">
+      <button data-type="off" class="sel">Off</button>
+      <button data-type="hall">Hall 大厅</button>
+      <button data-type="plate">Plate 板式</button>
+    </div>
+    <div class="slider-row"><div class="lab"><span>Pre-Delay 预延迟</span><b id="vPreLab">20ms</b></div><input type="range" id="vPre" min="0" max="200" value="20"></div>
+    <div class="slider-row"><div class="lab"><span>Decay 衰减时间</span><b id="vDecLab">2.2s</b></div><input type="range" id="vDec" min="2" max="80" value="22"></div>
+    <div class="slider-row"><div class="lab"><span>Size 空间大小</span><b id="vSizeLab">1.0</b></div><input type="range" id="vSize" min="50" max="150" value="100"></div>
+    <div class="slider-row"><div class="lab"><span>Low Cut 低切</span><b id="vLoLab">120Hz</b></div><input type="range" id="vLo" min="0" max="1000" value="380"></div>
+    <div class="slider-row"><div class="lab"><span>High Cut 高切</span><b id="vHiLab">7.5kHz</b></div><input type="range" id="vHi" min="0" max="1000" value="780"></div>
+    <div class="slider-row"><div class="lab"><span>Bass Multi 低频倍率</span><b id="vBassLab">1.0×</b></div><input type="range" id="vBass" min="50" max="200" value="100"></div>
+    <div class="slider-row"><div class="lab"><span>Wet 湿声</span><b id="vWetLab">25%</b></div><input type="range" id="vWet" min="0" max="100" value="25"></div>
+    <div class="slider-row"><div class="lab"><span>Dry 干声</span><b id="vDryLab">100%</b></div><input type="range" id="vDry" min="0" max="100" value="100"></div>
+
+    <h2 style="margin-top:14px;">混响 EQ（只影响混响，不改原音）</h2>
+    <div class="mini-eq-tabs" id="rvFilterTabs">
+      <button data-filter="highpass">低切</button>
+      <button data-filter="lowshelf">低搁架</button>
+      <button data-filter="bell" class="sel">钟型</button>
+      <button data-filter="highshelf">高搁架</button>
+      <button data-filter="lowpass">高切</button>
+    </div>
+    <div class="bell-tabs" id="rvBellTabs"></div>
+    <div class="slider-row" id="rvQRow">
+      <div class="lab"><span>Q 值</span><b id="rvQLab">Q 1.9</b></div>
+      <input type="range" id="rvQ" min="0" max="100" value="53">
+    </div>
+    <div class="prepost" data-rta="verb">
+      <span class="hint">RTA 探测：</span>
+      <button data-pp="pre">Pre 送入</button>
+      <button data-pp="post" class="sel">Post 混响返回</button>
+    </div>
+    <canvas id="rvCanvas" height="190"></canvas>
+    <p class="hint">曲线下方为混响 RTA：Pre = 送入混响的信号，Post = 混响返回声。
+      上面的 Low Cut / High Cut 滑杆与此图的低切 / 高切是同一组参数，会互相同步。</p>
+  </div>
+
+  <!-- ========== 导出 ========== -->
+  <div class="card panel" id="panel-exp">
+    <h2>导出</h2>
+    <p class="hint" id="expSummary">上传音频后可导出。</p>
+    <div class="slider-row">
+      <div class="lab"><span>MP3 码率</span><b id="brLab">192 kbps</b></div>
+      <div class="band-chips" id="brChips" style="margin-top:4px;">
+        <button data-br="192" class="sel">192</button>
+        <button data-br="256">256</button>
+        <button data-br="320">320</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <button class="btn primary grow" id="expWavBtn" disabled>💾 导出 WAV</button>
+      <button class="btn grow" id="expMp3Btn" disabled>💾 导出 MP3</button>
+    </div>
+    <div class="pill" id="expPill" style="display:none;"></div>
+    <div class="progress-wrap" id="expProgWrap"><div class="progress-bar" id="expProg"></div></div>
+    <p class="hint">导出包含：剪切片段 → Gate → 主 EQ → Chorus → 混响（含混响 EQ 与干湿比）。
+      手机端建议 30-90 秒；超过 3 分钟或用 MP3 会明显更慢，<b>渲染期间请勿切出页面或锁屏</b>。</p>
+    <p class="hint">⚠️ 微信内打开时保存文件可能受限，如无法下载请点右上角 ··· 选择"在浏览器打开"。</p>
+  </div>
+
+  <footer style="text-align:center;margin-top:22px;">
+    <p class="hint">所有处理均在你的设备本地完成，不上传任何音频 · <a href="./index.html">耳朵训练室主页</a></p>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   粗混导出工具 —— 独立脚本（不依赖 index.html 的任何全局变量）
+   代码结构：
+   ① 通用工具 / 坐标系（移植自主站 EQ 模块）
+   ② EQ 组件工厂（滤波器配置/曲线/拖动/选项卡，与主站一致）
+   ③ 音频状态：上传/剪切/降噪
+   ④ 实时试听链
+   ⑤ 混响（生成式 IR：Hall / Plate）
+   ⑥ 离线渲染与导出（WAV / MP3-lamejs）
+   ⑦ 模板（localStorage）
+   ⑧ UI 绑定与启动
+   ============================================================ */
+
+/* ---------------- ① 通用工具（移植自主站） ---------------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const MAX_FREQ = 20000;
+const hzLabel = f => f >= 1000 ? (f / 1000).toFixed(f % 1000 ? 1 : 0) + 'kHz' : Math.round(f) + 'Hz';
+const fmtDb = v => (v > 0 ? '+' : '') + v + 'dB';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s % 1) * 10)}`;
+const dbToGain = db => Math.pow(10, db / 20);
+
+/* Chorus：干声 + 正弦 LFO 调制的延迟声部。同一工厂同时用于实时试听和离线导出。 */
+function createChorusChain(context) {
+  const input = context.createGain();
+  const output = context.createGain();
+  const dry = context.createGain();
+  const taps = [];
+  input.connect(dry); dry.connect(output);
+
+  for (let i = 0; i < 4; i++) {
+    const delay = context.createDelay(0.3);
+    const depth = context.createGain();
+    const osc = context.createOscillator();
+    const wet = context.createGain();
+    const panner = context.createStereoPanner ? context.createStereoPanner() : context.createGain();
+    input.connect(delay); delay.connect(panner); panner.connect(wet); wet.connect(output);
+    osc.type = 'sine'; osc.connect(depth); depth.connect(delay.delayTime); osc.start(0);
+    taps.push({ delay, depth, osc, wet, panner });
+  }
+
+  function apply(p, forceBypass) {
+    const active = p.on && !forceBypass;
+    const voices = clamp(Math.round(p.voices), 1, taps.length);
+    const baseDelay = clamp(p.length, 5, 120) / 1000;
+    const modDepth = Math.min(baseDelay * clamp(p.pitchFudge, 0, 0.5), baseDelay * 0.9);
+    dry.gain.value = active ? dbToGain(p.dryDb) : 1;
+    taps.forEach((tap, i) => {
+      tap.delay.delayTime.value = baseDelay;
+      tap.depth.gain.value = modDepth;
+      tap.osc.frequency.value = clamp(p.rate, 0.1, 10) * (1 + i * 0.017);
+      tap.wet.gain.value = active && i < voices ? dbToGain(p.wetDb) / Math.sqrt(voices) : 0;
+      if ('pan' in tap.panner) {
+        tap.panner.pan.value = voices === 1 ? 0 : -0.75 + (1.5 * i / Math.max(1, voices - 1));
+      }
+    });
+  }
+
+  return { input, output, apply };
+}
+
+/* 频率轴样条映射（与主站完全一致：0-20kHz 非线性轴） */
+const FREQ_AXIS = [
+  { f: 0, n: 0 }, { f: 80, n: 0.06 }, { f: 1000, n: 0.58 }, { f: 2000, n: 0.68 },
+  { f: 4500, n: 0.78 }, { f: 8000, n: 0.86 }, { f: 12000, n: 0.93 }, { f: MAX_FREQ, n: 1 },
+];
+function buildAxisSlopes(points) {
+  const delta = [];
+  for (let i = 0; i < points.length - 1; i++) delta.push((points[i + 1].n - points[i].n) / (points[i + 1].f - points[i].f));
+  const slopes = points.map((_, i) => {
+    if (i === 0) return delta[0];
+    if (i === points.length - 1) return delta[delta.length - 1];
+    return (delta[i - 1] + delta[i]) / 2;
+  });
+  for (let i = 0; i < delta.length; i++) {
+    if (delta[i] === 0) { slopes[i] = 0; slopes[i + 1] = 0; continue; }
+    const a = slopes[i] / delta[i], b = slopes[i + 1] / delta[i];
+    const sum = a * a + b * b;
+    if (sum > 9) { const tau = 3 / Math.sqrt(sum); slopes[i] = tau * a * delta[i]; slopes[i + 1] = tau * b * delta[i]; }
+  }
+  return slopes;
+}
+const FREQ_AXIS_SLOPES = buildAxisSlopes(FREQ_AXIS);
+function axisNormAtSegment(index, freq) {
+  const a = FREQ_AXIS[index], b = FREQ_AXIS[index + 1];
+  const h = b.f - a.f, t = h === 0 ? 0 : (freq - a.f) / h;
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * a.n + (t3 - 2 * t2 + t) * h * FREQ_AXIS_SLOPES[index]
+    + (-2 * t3 + 3 * t2) * b.n + (t3 - t2) * h * FREQ_AXIS_SLOPES[index + 1];
+}
+function freqToNorm(freq) {
+  const f = clamp(freq, 0, MAX_FREQ);
+  for (let i = 0; i < FREQ_AXIS.length - 1; i++) {
+    const a = FREQ_AXIS[i], b = FREQ_AXIS[i + 1];
+    if (f >= a.f && f <= b.f) return clamp(axisNormAtSegment(i, f), 0, 1);
+  }
+  return 1;
+}
+function normToFreq(norm) {
+  const n = clamp(norm, 0, 1);
+  for (let i = 0; i < FREQ_AXIS.length - 1; i++) {
+    const a = FREQ_AXIS[i], b = FREQ_AXIS[i + 1];
+    if (n >= a.n && n <= b.n) {
+      let lo = a.f, hi = b.f;
+      for (let j = 0; j < 18; j++) {
+        const mid = (lo + hi) / 2;
+        if (axisNormAtSegment(i, mid) < n) lo = mid; else hi = mid;
+      }
+      return (lo + hi) / 2;
+    }
+  }
+  return MAX_FREQ;
+}
+
+/* 高低切 4 级串联（48dB/oct，与主站一致）：被切频段无法被其他 EQ 抬回 */
+const CUT_STAGE_QS = [0.5098, 0.6013, 0.9000, 2.5629];
+const DEFAULT_Q = 1.9;
+const bellQToSlider = q => Math.round(100 * Math.log(q / 0.3) / Math.log(10 / 0.3));
+const bellSliderToQ = v => +(0.3 * Math.pow(10 / 0.3, v / 100)).toFixed(2);
+
+/* 双二阶系数与幅频响应（移植自主站，用于画曲线） */
+function biquadCoefficients(filter, sampleRate) {
+  const sr = sampleRate || 48000;
+  const nyquist = sr / 2;
+  const f0 = clamp(filter.freq, 1, nyquist * 0.98);
+  const w0 = 2 * Math.PI * f0 / sr;
+  const cos = Math.cos(w0), sin = Math.sin(w0);
+  const q = Math.max(0.001, filter.q || 0.707);
+  const alpha = sin / (2 * q);
+  const gain = filter.gain || 0;
+  const A = Math.pow(10, gain / 40);
+  let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+  if (filter.type === 'lowpass') {
+    b0 = (1 - cos) / 2; b1 = 1 - cos; b2 = (1 - cos) / 2;
+    a0 = 1 + alpha; a1 = -2 * cos; a2 = 1 - alpha;
+  } else if (filter.type === 'highpass') {
+    b0 = (1 + cos) / 2; b1 = -(1 + cos); b2 = (1 + cos) / 2;
+    a0 = 1 + alpha; a1 = -2 * cos; a2 = 1 - alpha;
+  } else if (filter.type === 'peaking') {
+    b0 = 1 + alpha * A; b1 = -2 * cos; b2 = 1 - alpha * A;
+    a0 = 1 + alpha / A; a1 = -2 * cos; a2 = 1 - alpha / A;
+  } else {
+    const shelfAlpha = sin / 2 * Math.sqrt(2);
+    const beta = 2 * Math.sqrt(A) * shelfAlpha;
+    if (filter.type === 'lowshelf') {
+      b0 = A * ((A + 1) - (A - 1) * cos + beta); b1 = 2 * A * ((A - 1) - (A + 1) * cos); b2 = A * ((A + 1) - (A - 1) * cos - beta);
+      a0 = (A + 1) + (A - 1) * cos + beta; a1 = -2 * ((A - 1) + (A + 1) * cos); a2 = (A + 1) + (A - 1) * cos - beta;
+    } else if (filter.type === 'highshelf') {
+      b0 = A * ((A + 1) + (A - 1) * cos + beta); b1 = -2 * A * ((A - 1) + (A + 1) * cos); b2 = A * ((A + 1) + (A - 1) * cos - beta);
+      a0 = (A + 1) - (A - 1) * cos + beta; a1 = 2 * ((A - 1) - (A + 1) * cos); a2 = (A + 1) - (A - 1) * cos - beta;
+    }
+  }
+  const coef = { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0, sampleRate: sr };
+  return Object.values(coef).every(Number.isFinite) ? coef : { b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, sampleRate: sr };
+}
+function biquadDbAt(coef, freq) {
+  const f = clamp(freq, 1, coef.sampleRate / 2 * 0.98);
+  const w = 2 * Math.PI * f / coef.sampleRate;
+  const cos1 = Math.cos(w), sin1 = Math.sin(w);
+  const cos2 = Math.cos(2 * w), sin2 = Math.sin(2 * w);
+  const br = coef.b0 + coef.b1 * cos1 + coef.b2 * cos2;
+  const bi = -coef.b1 * sin1 - coef.b2 * sin2;
+  const ar = 1 + coef.a1 * cos1 + coef.a2 * cos2;
+  const ai = -coef.a1 * sin1 - coef.a2 * sin2;
+  const mag = Math.sqrt((br * br + bi * bi) / Math.max(1e-12, ar * ar + ai * ai));
+  const db = 20 * Math.log10(Math.max(1e-8, mag));
+  return Number.isFinite(db) ? db : 0;
+}
+
+/* 频段按钮数据（移植自主站 EQ_BANDS，仅保留必要字段） */
+const EQ_BANDS = [
+  { freq: 30, tag: '30' }, { freq: 60, tag: '60' }, { freq: 105, tag: '105' },
+  { freq: 180, tag: '180' }, { freq: 250, tag: '250' }, { freq: 500, tag: '500' },
+  { freq: 1000, tag: '1K' }, { freq: 2000, tag: '2K' }, { freq: 4000, tag: '4K' },
+  { freq: 8000, tag: '8K' }, { freq: 12000, tag: '12K' }, { freq: 16000, tag: '16K' },
+];
+
+/* ---------------- ② EQ 组件工厂（主站逻辑封装成可复用实例） ---------------- */
+/* 每个实例：独立 filters 状态 + 画布 + 滤波器/钟型选项卡 + Q 滑杆 + 可选频段按钮 */
+function createEqUnit(opts) {
+  const { canvasSel, tabsSel, bellTabsSel, qSel, qLabSel, bandChipsSel, bellCount, defaultBellGain, onChange, rtaFn } = opts;
+  const canvas = $(canvasSel);
+  const bellIds = Array.from({ length: bellCount }, (_, i) => i ? 'bell' + (i + 1) : 'bell');
+  const bellFreqs = [105, 250, 500, 1000, 2000, 4000];
+  const bellColors = ['#fb923c', '#f97316', '#eab308', '#22c55e', '#38bdf8', '#c084fc'];
+
+  const filters = {
+    highpass:  { label: '低切', type: 'highpass', freq: 30, gain: 0, q: 0.707, color: '#4ade80', enabled: false },
+    lowshelf:  { label: '低搁架', type: 'lowshelf', freq: 105, gain: 0, q: 0.707, color: '#38bdf8', enabled: false, touched: false },
+    highshelf: { label: '高搁架', type: 'highshelf', freq: 12000, gain: 0, q: 0.707, color: '#fbbf24', enabled: false, touched: false },
+    lowpass:   { label: '高切', type: 'lowpass', freq: 16000, gain: 0, q: 0.707, color: '#a78bfa', enabled: false },
+  };
+  bellIds.forEach((id, i) => {
+    filters[id] = {
+      label: `钟型 ${i + 1}`, shortLabel: `钟${i + 1}`, type: 'peaking',
+      freq: bellFreqs[i % bellFreqs.length], gain: defaultBellGain, q: DEFAULT_Q,
+      color: bellColors[i % bellColors.length], enabled: false, touched: false,
+    };
+  });
+
+  let selectedFilter = 'bell';
+  let enabled = true;      // EQ 总开关
+  let dragging = false;
+
+  const isBellId = id => bellIds.includes(id);
+  const xOfFreq = (f, x, w) => x + freqToNorm(f) * w;
+  const yOfDb = (db, y, h) => y + h / 2 - (db / 39) * (h / 2 - 14);
+  const freqFromX = (px, m) => normToFreq((px - m.padL) / m.graphW);
+  function dbFromY(py, m) {
+    const db = ((m.graphY + m.graphH / 2 - py) / (m.graphH / 2 - 14)) * 39;
+    return clamp(db, -39, 39);
+  }
+  function graphMetrics() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const padL = 46, padR = 16, padT = 26;
+    return { w, h, padL, padR, padT, graphY: padT, graphW: w - padL - padR, graphH: h - padT - 34 };
+  }
+  function visibleHandleIds() {
+    return Object.keys(filters).filter(id => !isBellId(id) || filters[id].enabled || filters[id].touched || id === selectedFilter);
+  }
+  function handlePoint(id, m) {
+    const f = filters[id];
+    return {
+      id,
+      x: xOfFreq(f.freq, m.padL, m.graphW),
+      y: yOfDb((f.type === 'highpass' || f.type === 'lowpass') ? 0 : f.gain, m.graphY, m.graphH),
+    };
+  }
+  function activeCoefficients(sr) {
+    if (!enabled) return [];
+    const out = [];
+    Object.values(filters).filter(f => f.enabled).forEach(f => {
+      if (f.type === 'highpass' || f.type === 'lowpass') {
+        CUT_STAGE_QS.forEach(q => out.push(biquadCoefficients(Object.assign({}, f, { q }), sr)));
+      } else out.push(biquadCoefficients(f, sr));
+    });
+    return out;
+  }
+
+  /* --- 绘制（移植主站 drawCanvas / drawXAxisTicks：手机端刻度防重叠） --- */
+  function drawXAxisTicks(c, m, canvasWidth) {
+    const ticks = [0, 80, 105, 180, 250, 500, 1000, 2000, 4500, 8000, 12000, 20000];
+    const labelGap = canvasWidth < 430 ? 10 : 6;
+    const maxLabel = hzLabel(MAX_FREQ).replace('Hz', '');
+    const maxLabelW = c.measureText(maxLabel).width;
+    const maxLabelX = xOfFreq(MAX_FREQ, m.padL, m.graphW);
+    const maxLabelLeft = Math.max(m.padL - 2, Math.min(maxLabelX - maxLabelW, canvasWidth - maxLabelW - 2));
+    let lastRight = -Infinity;
+    ticks.forEach(f => {
+      const x = xOfFreq(f, m.padL, m.graphW);
+      c.beginPath(); c.moveTo(x, m.graphY); c.lineTo(x, m.graphY + m.graphH); c.stroke();
+      const label = f === 0 ? '0' : f === 4500 ? '4.5k' : hzLabel(f).replace('Hz', '');
+      const textW = c.measureText(label).width;
+      const labelX = f === MAX_FREQ ? Math.min(x - textW, canvasWidth - textW - 2) : x + 2;
+      const left = Math.max(m.padL - 2, labelX);
+      const right = left + textW;
+      const isEdge = f === 0 || f === MAX_FREQ;
+      if (f !== MAX_FREQ && right > maxLabelLeft - labelGap) return;
+      if (!isEdge && left < lastRight + labelGap) return;
+      c.fillText(label, left, m.graphY + m.graphH + 16);
+      lastRight = right;
+    });
+  }
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w) return;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const m = graphMetrics();
+    c.fillStyle = '#101827'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#243552'; c.fillStyle = '#6f83a4'; c.lineWidth = 1; c.font = '11px sans-serif';
+    drawXAxisTicks(c, m, w);
+    [-36, -24, -12, 0, 12, 24, 36].forEach(db => {
+      const y = yOfDb(db, m.graphY, m.graphH);
+      c.beginPath(); c.moveTo(m.padL, y); c.lineTo(m.padL + m.graphW, y); c.stroke();
+      c.fillText((db > 0 ? '+' : '') + db, 8, y + 4);
+    });
+    // 0dB 线
+    const zeroY = yOfDb(0, m.graphY, m.graphH);
+    c.beginPath(); c.moveTo(m.padL, zeroY); c.lineTo(m.padL + m.graphW, zeroY);
+    c.strokeStyle = 'rgba(232,238,247,.28)'; c.lineWidth = 1.25; c.stroke();
+    // 实时频谱 RTA（在曲线下方铺一层，随播放动）
+    if (rtaFn) { const info = rtaFn(); if (info && info.data) drawRtaSpectrum(c, m, info); }
+    // 合成曲线
+    const coefs = activeCoefficients();
+    const steps = Math.max(500, Math.ceil(m.graphW * 2));
+    c.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const norm = i / steps;
+      const freq = Math.max(1, normToFreq(norm));
+      const db = clamp(coefs.reduce((s, k) => s + biquadDbAt(k, freq), 0), -39, 39);
+      const x = m.padL + norm * m.graphW, y = yOfDb(db, m.graphY, m.graphH);
+      i === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
+    }
+    c.strokeStyle = enabled ? '#fb923c' : '#64748b'; c.lineWidth = 3.5; c.stroke();
+    // 控制点
+    visibleHandleIds().forEach(id => {
+      const p = handlePoint(id, m), f = filters[id];
+      const active = id === selectedFilter;
+      c.beginPath(); c.arc(p.x, p.y, active ? 9 : 6, 0, Math.PI * 2);
+      c.fillStyle = f.color;
+      c.globalAlpha = enabled && f.enabled ? 1 : 0.28; c.fill(); c.globalAlpha = 1;
+      c.lineWidth = active ? 3 : 1.5;
+      c.strokeStyle = active ? '#ffffff' : 'rgba(232,238,247,.65)'; c.stroke();
+      c.fillStyle = f.color; c.globalAlpha = f.enabled ? 1 : 0.5;
+      c.font = '11px sans-serif'; c.fillText(f.label, p.x + 10, p.y - 8);
+      c.globalAlpha = 1;
+    });
+    // 顶部标题
+    const active = filters[selectedFilter];
+    c.fillStyle = '#e8eef7'; c.font = '13px sans-serif';
+    const title = `${active.label} · ${hzLabel(Math.round(active.freq))}` +
+      ((active.type === 'highpass' || active.type === 'lowpass') ? '' : ` · ${fmtDb(Math.round(active.gain))}`) +
+      (active.enabled ? '' : '（未启用）');
+    c.fillText(title, m.padL, 17);
+  }
+
+  /* --- RTA 频谱绘制：把 analyser 的字节频谱铺在曲线下方 --- */
+  function drawRtaSpectrum(c, m, info) {
+    const { data, sampleRate, fftSize, color } = info;
+    const bins = data.length;
+    const bottom = m.graphY + m.graphH;
+    c.beginPath();
+    c.moveTo(m.padL, bottom);
+    let firstX = m.padL;
+    for (let i = 1; i < bins; i++) {
+      const freq = i * sampleRate / fftSize;
+      if (freq > MAX_FREQ) break;
+      const x = clamp(xOfFreq(freq, m.padL, m.graphW), m.padL, m.padL + m.graphW);
+      const mag = data[i] / 255;                 // 0..1（analyser 已按 dB 映射）
+      const y = bottom - Math.pow(mag, 1.05) * m.graphH * 0.94;
+      if (i === 1) { firstX = x; c.lineTo(x, y); } else c.lineTo(x, y);
+    }
+    c.lineTo(m.padL + m.graphW, bottom);
+    c.closePath();
+    c.fillStyle = color || 'rgba(56,189,248,.20)';
+    c.fill();
+  }
+
+  /* --- 指针交互（与主站一致：就近抓点、拖动改频率/增益） --- */
+  function pointerPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = rect.width ? canvas.clientWidth / rect.width : 1;
+    const sy = rect.height ? canvas.clientHeight / rect.height : 1;
+    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+  }
+  function updateFromPointer(e) {
+    const m = graphMetrics(), p = pointerPoint(e);
+    const f = filters[selectedFilter];
+    f.enabled = true;
+    f.freq = Math.round(clamp(freqFromX(p.x, m), 20, MAX_FREQ));
+    if (f.type !== 'highpass' && f.type !== 'lowpass') f.gain = Math.round(dbFromY(p.y, m));
+    f.touched = true;
+    refresh();
+  }
+  canvas.addEventListener('pointerdown', e => {
+    const m = graphMetrics(), p = pointerPoint(e);
+    const nearest = visibleHandleIds()
+      .map(id => handlePoint(id, m))
+      .map(pt => Object.assign(pt, { d: Math.hypot(pt.x - p.x, pt.y - p.y) }))
+      .sort((a, b) => a.d - b.d)[0];
+    if (nearest && nearest.d < 70) selectedFilter = nearest.id;
+    dragging = true;
+    e.preventDefault();
+    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+    updateFromPointer(e);
+  });
+  canvas.addEventListener('pointermove', e => { if (dragging) { e.preventDefault(); updateFromPointer(e); } });
+  ['pointerup', 'pointercancel'].forEach(evt => canvas.addEventListener(evt, () => dragging = false));
+
+  /* --- 选项卡 / 钟型槽位 / Q / 频段按钮 --- */
+  function firstActiveBellId() { return bellIds.find(id => filters[id].enabled) || ''; }
+  function firstFreeBellId() { return bellIds.find(id => !filters[id].enabled) || bellIds[bellIds.length - 1]; }
+  function selectFilterType(type) {
+    if (type === 'bell') {
+      const target = isBellId(selectedFilter) ? selectedFilter : (firstActiveBellId() || 'bell');
+      if (isBellId(selectedFilter) && filters[target].enabled) { filters[target].enabled = false; refresh(); return; }
+      selectedFilter = target;
+      filters[target].enabled = true; filters[target].touched = true;
+      refresh(); return;
+    }
+    if (selectedFilter === type && filters[type].enabled) { filters[type].enabled = false; refresh(); return; }
+    selectedFilter = type;
+    filters[type].enabled = true;
+    if (filters[type].touched !== undefined) filters[type].touched = true;
+    refresh();
+  }
+  function selectBellSlot(id) {
+    if (selectedFilter === id && filters[id].enabled) { filters[id].enabled = false; refresh(); return; }
+    selectedFilter = id;
+    filters[id].enabled = true; filters[id].touched = true;
+    refresh();
+  }
+  function addBellSlot() { selectBellSlot(firstFreeBellId()); }
+  function setBand(freq) {
+    const f = filters[selectedFilter];
+    if (isBellId(selectedFilter)) {
+      const existing = bellIds.find(id => filters[id].enabled && Math.round(filters[id].freq) === freq);
+      if (existing && existing !== selectedFilter) { selectedFilter = existing; filters[existing].enabled = false; refresh(); return; }
+    }
+    if (f.enabled && Math.round(f.freq) === freq) { f.enabled = false; refresh(); return; }
+    f.freq = freq; f.enabled = true;
+    if (f.touched !== undefined) f.touched = true;
+    refresh();
+  }
+
+  const tabsWrap = $(tabsSel);
+  tabsWrap.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => selectFilterType(btn.dataset.filter)));
+
+  const bellWrap = $(bellTabsSel);
+  bellIds.forEach(id => {
+    const btn = document.createElement('button');
+    btn.dataset.bell = id;
+    btn.addEventListener('click', () => selectBellSlot(id));
+    bellWrap.appendChild(btn);
+  });
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button'; addBtn.className = 'add'; addBtn.textContent = '+ 钟型';
+  addBtn.addEventListener('click', addBellSlot);
+  bellWrap.appendChild(addBtn);
+
+  if (bandChipsSel) {
+    const wrap = $(bandChipsSel);
+    EQ_BANDS.forEach(b => {
+      const btn = document.createElement('button');
+      btn.dataset.freq = b.freq;
+      btn.innerHTML = `${b.tag}<br>${hzLabel(b.freq)}`;
+      btn.addEventListener('click', () => setBand(b.freq));
+      wrap.appendChild(btn);
+    });
+  }
+  $(qSel).addEventListener('input', () => {
+    const f = filters[selectedFilter];
+    if (!isBellId(selectedFilter)) return;
+    f.q = bellSliderToQ(+$(qSel).value);
+    refresh();
+  });
+
+  function updateUi() {
+    tabsWrap.querySelectorAll('button').forEach(btn => {
+      if (btn.dataset.filter === 'bell') {
+        const anyBell = bellIds.some(id => filters[id].enabled);
+        const selBell = isBellId(selectedFilter) && filters[selectedFilter].enabled;
+        btn.classList.toggle('sel', selBell);
+        btn.classList.toggle('on', anyBell && !selBell);
+        btn.classList.toggle('off', !anyBell);
+        return;
+      }
+      const f = filters[btn.dataset.filter];
+      const isSel = btn.dataset.filter === selectedFilter && f.enabled;
+      btn.classList.toggle('sel', isSel);
+      btn.classList.toggle('on', f.enabled && !isSel);
+      btn.classList.toggle('off', !f.enabled);
+    });
+    bellWrap.querySelectorAll('[data-bell]').forEach(btn => {
+      const f = filters[btn.dataset.bell];
+      btn.innerHTML = f.enabled
+        ? `${f.shortLabel}<br>${hzLabel(Math.round(f.freq))} ${fmtDb(Math.round(f.gain))}`
+        : `${f.shortLabel}<br>Off`;
+      btn.classList.toggle('sel', btn.dataset.bell === selectedFilter && f.enabled);
+      btn.classList.toggle('off', !f.enabled);
+      btn.style.borderColor = f.enabled ? f.color : '';
+      btn.style.color = f.enabled ? f.color : '';
+    });
+    const qRow = $(qSel).closest('.slider-row');
+    const showQ = isBellId(selectedFilter);
+    qRow.style.display = showQ ? '' : 'none';
+    if (showQ) {
+      $(qSel).value = bellQToSlider(filters[selectedFilter].q);
+      $(qLabSel).textContent = 'Q ' + (+filters[selectedFilter].q).toFixed(1);
+    }
+    if (bandChipsSel) {
+      const f = filters[selectedFilter];
+      $(bandChipsSel).querySelectorAll('button').forEach(btn => {
+        const exact = f.enabled && Math.round(f.freq) === +btn.dataset.freq;
+        const activeBell = bellIds.some(id => filters[id].enabled && Math.round(filters[id].freq) === +btn.dataset.freq);
+        btn.classList.toggle('sel', exact || activeBell);
+      });
+    }
+  }
+  function refresh() { updateUi(); draw(); onChange && onChange(); }
+
+  /* --- 与实时/离线音频链对接：创建并套用滤波器节点 --- */
+  function buildChain(context) {
+    const nodes = { hps: [], lps: [], others: {} };
+    const input = context.createGain();
+    let cursor = input;
+    CUT_STAGE_QS.forEach(() => {
+      const f = context.createBiquadFilter(); f.type = 'highpass';
+      nodes.hps.push(f); cursor.connect(f); cursor = f;
+    });
+    ['lowshelf', ...bellIds, 'highshelf'].forEach(id => {
+      const f = context.createBiquadFilter();
+      f.type = filters[id].type;
+      nodes.others[id] = f; cursor.connect(f); cursor = f;
+    });
+    CUT_STAGE_QS.forEach(() => {
+      const f = context.createBiquadFilter(); f.type = 'lowpass';
+      nodes.lps.push(f); cursor.connect(f); cursor = f;
+    });
+    const chain = { input, output: cursor, apply: forceBypass => applyToChain(nodes, forceBypass) };
+    chain.apply();
+    return chain;
+  }
+  /* forceBypass=true 时整条 EQ 平直（用于"EQ 前/后"实时对比，不改动 EQ 面板本身的启用状态） */
+  function applyToChain(nodes, forceBypass) {
+    const eff = enabled && !forceBypass;
+    const setF = (node, filter, on, qOverride) => {
+      const bypassFreq = filter.type === 'highpass' ? 10 : filter.type === 'lowpass' ? MAX_FREQ : filter.freq;
+      node.frequency.value = on ? filter.freq : bypassFreq;
+      if (node.Q) node.Q.value = qOverride || filter.q || 0.707;
+      if (node.gain) node.gain.value = on ? filter.gain : 0;
+    };
+    nodes.hps.forEach((n, i) => setF(n, filters.highpass, eff && filters.highpass.enabled, CUT_STAGE_QS[i]));
+    ['lowshelf', ...bellIds, 'highshelf'].forEach(id => setF(nodes.others[id], filters[id], eff && filters[id].enabled));
+    nodes.lps.forEach((n, i) => setF(n, filters.lowpass, eff && filters.lowpass.enabled, CUT_STAGE_QS[i]));
+  }
+
+  /* --- 参数序列化（模板用） --- */
+  function getParams() {
+    const out = { enabled, filters: {} };
+    Object.keys(filters).forEach(id => {
+      const f = filters[id];
+      out.filters[id] = { freq: f.freq, gain: f.gain, q: f.q, enabled: f.enabled };
+    });
+    return out;
+  }
+  function setParams(p) {
+    if (!p) return;
+    enabled = p.enabled !== false;
+    Object.keys(filters).forEach(id => {
+      const src = p.filters && p.filters[id];
+      if (!src) { filters[id].enabled = false; return; }
+      Object.assign(filters[id], {
+        freq: clamp(+src.freq || filters[id].freq, 20, MAX_FREQ),
+        gain: clamp(+src.gain || 0, -39, 39),
+        q: clamp(+src.q || DEFAULT_Q, 0.1, 12),
+        enabled: !!src.enabled,
+        touched: !!src.enabled,
+      });
+    });
+    refresh();
+  }
+  function setEnabled(v) { enabled = v; refresh(); }
+  function activeCount() { return Object.values(filters).filter(f => f.enabled).length; }
+
+  refresh();
+  return { filters, draw, refresh, buildChain, getParams, setParams, setEnabled,
+    get enabled() { return enabled; }, activeCount,
+    get selectedFilter() { return selectedFilter; } };
+}
+
+/* ---------------- ③ 音频状态：上传 / 剪切 / 降噪 ---------------- */
+const state = {
+  fileName: '', originalBuffer: null,
+  cut: { mode: 'keep', start: 0, end: 0, rmStart: 0, rmEnd: 0 },
+  cutDirty: false,
+  segmentBuffer: null,     // 应用剪切后的片段
+  gatedBuffer: null,       // 片段 + 降噪后的缓存
+  gate: { on: false, threshold: -45, reduction: 80, ratio: 20, attack: 5, hold: 60, release: 120 },
+  chorus: { on: true, length: 80, voices: 1, rate: 4.2, pitchFudge: 0.13, wetDb: -14, dryDb: -4 },
+  verb: { type: 'off', preDelay: 20, decay: 2.2, size: 1.0, lowCut: 120, highCut: 7500, bassMulti: 1.0, wet: 25, dry: 100 },
+  bitrate: 192,
+  peaks: null,
+  segPeaks: null,          // 剪切片段的波形峰值（播放定位用）
+  // 实时对比开关：'after'=听处理后 / 'before'=听处理前
+  cmp: { all: 'after', gate: 'after', eq: 'after', chorus: 'after', rev: 'after' },
+  // 各面板 RTA 探测点：'pre' 处理前 / 'post' 处理后
+  rta: { gate: 'post', eq: 'post', verb: 'post' },
+  activeTab: 'cut',
+};
+
+let actx = null;
+function ensureCtx() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function makeBuffer(channels, length, sampleRate) {
+  try { return new AudioBuffer({ numberOfChannels: channels, length, sampleRate }); }
+  catch (e) { return ensureCtx().createBuffer(channels, length, sampleRate); }
+}
+function decodeArrayBuffer(ab) {
+  const ctx = ensureCtx();
+  return new Promise((res, rej) => {
+    const p = ctx.decodeAudioData(ab, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+}
+
+/* 剪切：根据当前参数从原始 buffer 生成片段（模式 B 前后拼接） */
+function buildSegment(buf, cut) {
+  const sr = buf.sampleRate, ch = buf.numberOfChannels, dur = buf.duration;
+  const ranges = [];
+  if (cut.mode === 'keep') {
+    const s = clamp(cut.start, 0, dur), e = clamp(cut.end || dur, s + 0.05, dur);
+    ranges.push([s, e]);
+  } else {
+    const s = clamp(cut.rmStart, 0, dur), e = clamp(cut.rmEnd, s, dur);
+    if (s > 0.01) ranges.push([0, s]);
+    if (e < dur - 0.01) ranges.push([e, dur]);
+    if (!ranges.length) ranges.push([0, dur]);
+  }
+  const totalLen = ranges.reduce((sum, [s, e]) => sum + Math.round((e - s) * sr), 0);
+  const out = makeBuffer(ch, Math.max(1, totalLen), sr);
+  for (let c = 0; c < ch; c++) {
+    const src = buf.getChannelData(c), dst = out.getChannelData(c);
+    let offset = 0;
+    ranges.forEach(([s, e]) => {
+      const a = Math.round(s * sr), b = Math.round(e * sr);
+      dst.set(src.subarray(a, b), offset);
+      offset += b - a;
+    });
+  }
+  return out;
+}
+function ensureSegment() {
+  if (!state.originalBuffer) return null;
+  if (!state.segmentBuffer || state.cutDirty) {
+    state.segmentBuffer = buildSegment(state.originalBuffer, state.cut);
+    state.cutDirty = false;
+    state.gatedBuffer = null;
+    state.segPeaks = computePeaks(state.segmentBuffer);
+    if (Live.offset > state.segmentBuffer.duration) Live.offset = 0;
+    updateCutInfo();
+  }
+  return state.segmentBuffer;
+}
+
+/* 下行扩展器曲线：Ratio 决定门限下的衰减速度，Reduction 限制最大衰减。 */
+function gateTargetGain(env, g, measuredDb) {
+  const envDb = measuredDb == null ? 20 * Math.log10(Math.max(env, 1e-8)) : measuredDb;
+  const belowDb = Math.max(0, g.threshold - envDb);
+  const ratio = clamp(+g.ratio || 4, 1, 20);
+  // 最高档为硬门；Reduction 仍限制关门后的最大压低量。
+  if (ratio >= 20 && envDb < g.threshold) {
+    const reductionDb = Math.max(0, +g.reduction || 0);
+    return reductionDb >= 80 ? 0 : Math.pow(10, -reductionDb / 20);
+  }
+  const reductionDb = Math.min(Math.max(0, g.reduction), belowDb * (ratio - 1));
+  return Math.pow(10, -reductionDb / 20);
+}
+const gateRatioText = ratio => +ratio >= 20 ? '∞:1（硬门）' : `${ratio}:1`;
+const gateReductionText = reduction => +reduction >= 80 ? '80dB（静音）' : `${reduction}dB`;
+
+/*
+  Gate 时序状态机：立体声联动检测，实时试听与离线导出共用。
+  检测器只保留 3ms 的短尾巴，避免代替用户设定的 Hold / Release。
+  Attack / Release 使用线性斜率，设定多少 ms 就在对应时间内完成全幅开/关。
+*/
+function resetGateRuntime(rt) {
+  rt.gEnv = 0;
+  rt.gGain = 0;
+  rt.gateHoldSamples = 0;
+  rt.gateHoldRemainingMs = 0;
+  rt.gateInputDb = -100;
+  rt.gateOutputDb = -100;
+  rt.gateReductionDb = 80;
+  rt.gatePhase = 'closed';
+  return rt;
+}
+function gateTiming(g, sr) {
+  return {
+    detectorC: Math.exp(-1 / (sr * 0.003)),
+    holdSamples: Math.max(0, Math.round((+g.hold || 0) * sr / 1000)),
+    attackStep: 1 / Math.max(1, Math.round(Math.max(0, +g.attack || 0) * sr / 1000)),
+    releaseStep: 1 / Math.max(1, Math.round(Math.max(0, +g.release || 0) * sr / 1000)),
+  };
+}
+function advanceGate(peak, g, sr, rt, timing) {
+  const t = timing || gateTiming(g, sr);
+  const detectorC = t.detectorC;
+  rt.gEnv = peak >= rt.gEnv ? peak : peak + (rt.gEnv - peak) * detectorC;
+  const inputDb = 20 * Math.log10(Math.max(rt.gEnv, 1e-8));
+  const above = inputDb >= g.threshold;
+  let target;
+
+  if (above) {
+    rt.gateHoldSamples = t.holdSamples;
+    target = 1;
+    rt.gatePhase = rt.gGain >= 0.999 ? 'open' : 'attack';
+  } else if (rt.gateHoldSamples > 0) {
+    rt.gateHoldSamples--;
+    target = 1;
+    rt.gatePhase = 'hold';
+  } else {
+    target = gateTargetGain(rt.gEnv, g, inputDb);
+    rt.gatePhase = rt.gGain <= target + 1e-5 ? (target <= 1e-4 ? 'closed' : 'attenuate') : 'release';
+  }
+
+  if (target > rt.gGain) rt.gGain = Math.min(target, rt.gGain + t.attackStep);
+  else if (target < rt.gGain) rt.gGain = Math.max(target, rt.gGain - t.releaseStep);
+
+  if (above && rt.gGain >= 0.999) rt.gatePhase = 'open';
+  else if (!above && rt.gateHoldSamples <= 0 && Math.abs(rt.gGain - target) <= 1e-5) rt.gatePhase = target <= 1e-4 ? 'closed' : 'attenuate';
+  rt.gateInputDb = Math.max(-100, inputDb);
+  rt.gateReductionDb = Math.min(80, Math.max(0, -20 * Math.log10(Math.max(rt.gGain, 1e-4))));
+  rt.gateOutputDb = Math.max(-100, rt.gateInputDb - rt.gateReductionDb);
+  rt.gateHoldRemainingMs = rt.gateHoldSamples * 1000 / sr;
+  return rt.gGain;
+}
+
+/* 离线 Gate：使用与实时试听完全相同的检测和时序逻辑。 */
+function gateProcess(buf, g) {
+  const sr = buf.sampleRate, ch = buf.numberOfChannels;
+  const out = makeBuffer(ch, buf.length, sr);
+  const xs = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
+  const ys = Array.from({ length: ch }, (_, c) => out.getChannelData(c));
+  const rt = resetGateRuntime({});
+  const timing = gateTiming(g, sr);
+  for (let i = 0; i < buf.length; i++) {
+    let peak = 0;
+    for (let c = 0; c < ch; c++) peak = Math.max(peak, Math.abs(xs[c][i]));
+    const gain = advanceGate(peak, g, sr, rt, timing);
+    for (let c = 0; c < ch; c++) ys[c][i] = xs[c][i] * gain;
+  }
+  return out;
+}
+function currentProcBuffer() {
+  const seg = ensureSegment();
+  if (!seg) return null;
+  if (!state.gate.on) return seg;
+  if (!state.gatedBuffer) {
+    setPill('busy', '⏳ 正在计算 Gate…');
+    state.gatedBuffer = gateProcess(seg, state.gate);
+  }
+  return state.gatedBuffer;
+}
+
+/* ---------------- ④ 实时试听引擎（常驻信号图 + 实时对比 + RTA） ----------------
+   信号图（单一常驻，切换对比只改参数，绝不重建/重播）：
+     src → srcBus → [Gate ScriptProcessor] → EQ 链 → Chorus → 干声(dry) ┐
+                                                          └→ 预延迟→卷积→混响EQ→湿声(wet) ┴→ mixBus → master → 输出
+   analyser 侧探测点：gatePre / gatePost / eqPost / revPost，供各面板 RTA 的 Pre/Post 选择。
+   Gate 为实时 ScriptProcessor（预览用；导出仍用离线 gateProcess 保证质量）。
+------------------------------------------------------------------ */
+const Live = {
+  built: false, src: null, playing: false,
+  startTime: 0, offset: 0,
+  master: null, srcBus: null, gateNode: null,
+  eqChain: null, chorusChain: null, revEqChain: null, pre: null, conv: null, wet: null, dry: null, mixBus: null,
+  an: {},
+  gEnv: 0, gGain: 0, gateReductionDb: 80, gateHoldSamples: 0,
+  gateHoldRemainingMs: 0, gateInputDb: -100, gateOutputDb: -100, gatePhase: 'closed',
+
+  build() {
+    if (this.built) return;
+    const ctx = ensureCtx();
+    const mkAn = () => { const a = ctx.createAnalyser(); a.fftSize = 2048; a.smoothingTimeConstant = 0.75; return a; };
+    this.master = ctx.createGain();
+    this.master.gain.value = (+$('#volRange').value / 100) * 0.9;
+    this.mixBus = ctx.createGain();
+    this.srcBus = ctx.createGain();
+    this.an = { gatePre: mkAn(), gatePost: mkAn(), eqPost: mkAn(), chorusPost: mkAn(), revPost: mkAn() };
+
+    // 实时 Gate（噪声门），跨缓冲保持包络状态
+    const gate = ctx.createScriptProcessor(256, 2, 2);
+    gate.onaudioprocess = e => {
+      const inB = e.inputBuffer, outB = e.outputBuffer;
+      const active = state.cmp.all !== 'before' && state.cmp.gate !== 'before' && state.gate.on;
+      const chs = Math.min(inB.numberOfChannels, outB.numberOfChannels);
+      if (!active) {
+        for (let c = 0; c < chs; c++) outB.getChannelData(c).set(inB.getChannelData(c));
+        this.gateReductionDb = 0;
+        this.gatePhase = 'bypass';
+        return;
+      }
+      const g = state.gate, sr = inB.sampleRate;
+      const timing = gateTiming(g, sr);
+      const xs = Array.from({ length: chs }, (_, c) => inB.getChannelData(c));
+      const ys = Array.from({ length: chs }, (_, c) => outB.getChannelData(c));
+      for (let i = 0; i < inB.length; i++) {
+        let peak = 0;
+        for (let c = 0; c < chs; c++) peak = Math.max(peak, Math.abs(xs[c][i]));
+        const gain = advanceGate(peak, g, sr, this, timing);
+        for (let c = 0; c < chs; c++) ys[c][i] = xs[c][i] * gain;
+      }
+    };
+    this.gateNode = gate;
+
+    this.eqChain = mainEq.buildChain(ctx);
+    this.chorusChain = createChorusChain(ctx);
+    this.revEqChain = revEq.buildChain(ctx);
+    this.pre = ctx.createDelay(0.5);
+    this.conv = ctx.createConvolver();
+    this.wet = ctx.createGain(); this.dry = ctx.createGain();
+
+    // 连线
+    this.srcBus.connect(this.an.gatePre);
+    this.srcBus.connect(gate);
+    gate.connect(this.an.gatePost);
+    gate.connect(this.eqChain.input);
+    this.eqChain.output.connect(this.an.eqPost);
+    this.eqChain.output.connect(this.chorusChain.input);
+    this.chorusChain.output.connect(this.an.chorusPost);
+    this.chorusChain.output.connect(this.dry);
+    this.chorusChain.output.connect(this.pre);
+    this.pre.connect(this.conv);
+    this.conv.connect(this.revEqChain.input);
+    this.revEqChain.output.connect(this.an.revPost);
+    this.revEqChain.output.connect(this.wet);
+    this.dry.connect(this.mixBus);
+    this.wet.connect(this.mixBus);
+    this.mixBus.connect(this.master);
+    this.master.connect(ctx.destination);
+    // gate 侧接 analyser 不足以驱动 ScriptProcessor，需接入输出链——已通过 gate→eqChain 完成
+    this.built = true;
+    applyRouting();
+  },
+  setVolume() { if (this.master) this.master.gain.value = (+$('#volRange').value / 100) * 0.9; },
+  segDur() { const s = ensureSegment(); return s ? s.duration : 0; },
+  play(offset) {
+    if (!state.originalBuffer) return;
+    this.build();
+    resetGateRuntime(this);
+    const ctx = ensureCtx();
+    const seg = ensureSegment();
+    if (!seg) return;
+    this._stopSrc();
+    const o = clamp(offset == null ? this.offset : offset, 0, Math.max(0, seg.duration - 0.02));
+    this.src = ctx.createBufferSource();
+    this.src.buffer = seg;
+    this.src.loop = true;
+    this.src.connect(this.srcBus);
+    this.src.start(0, o % seg.duration);
+    this.startTime = ctx.currentTime - o;
+    this.offset = o;
+    this.playing = true;
+    applyRouting();
+    startRtaLoop();
+    updateTransport();
+  },
+  pause() {
+    if (!this.playing) return;
+    this.offset = this.position();
+    this._stopSrc();
+    this.playing = false;
+    updateTransport();
+    drawPlayWave();
+  },
+  toggle() { this.playing ? this.pause() : this.play(this.offset); },
+  stop() {
+    this._stopSrc();
+    this.playing = false;
+    this.offset = 0;
+    updateTransport();
+    drawPlayWave();
+  },
+  seek(t) {
+    const dur = this.segDur();
+    this.offset = clamp(t, 0, Math.max(0, dur - 0.02));
+    if (this.playing) this.play(this.offset);
+    else { updateTransport(); drawPlayWave(); }
+  },
+  position() {
+    const dur = this.segDur();
+    if (!dur) return 0;
+    return this.playing ? (ensureCtx().currentTime - this.startTime) % dur : clamp(this.offset, 0, dur);
+  },
+  _stopSrc() { if (this.src) { try { this.src.stop(); this.src.disconnect(); } catch (e) {} this.src = null; } },
+  // 剪切/降噪改变后：若在播放，用当前进度热重启（片段 buffer 变了才需要）
+  refreshSource() { if (this.playing) this.play(this.offset); },
+};
+
+/* 实时路由：只改参数，不重建。对比开关：'before'=听处理前 */
+function applyRouting() {
+  if (!Live.built) return;
+  const rawMode = state.cmp.all === 'before';
+  const eqBypass = rawMode || state.cmp.eq === 'before';
+  const chorusBypass = rawMode || state.cmp.chorus === 'before';
+  const v = state.verb;
+  const revOff = rawMode || state.cmp.rev === 'before' || v.type === 'off';
+  Live.eqChain.apply(eqBypass);
+  Live.chorusChain.apply(state.chorus, chorusBypass);
+  Live.revEqChain.apply(false);
+  Live.pre.delayTime.value = v.preDelay / 1000;
+  Live.dry.gain.value = rawMode || state.cmp.rev === 'before' ? 1 : v.dry / 100;
+  Live.wet.gain.value = revOff ? 0 : v.wet / 100;
+  if (!revOff) Live.conv.buffer = getIR(ensureCtx().sampleRate);
+}
+function applyEqLive() { applyRouting(); }
+function applyChorusLive() { applyRouting(); }
+function applyReverbLive() { applyRouting(); }
+
+/* RTA 数据供给：按面板 + Pre/Post 选择返回对应 analyser 的频谱 */
+function rtaData(which) {
+  if (!Live.built || !Live.playing) return null;
+  const an = which === 'gate' ? (state.rta.gate === 'pre' ? Live.an.gatePre : Live.an.gatePost)
+    : which === 'eq' ? (state.rta.eq === 'pre' ? Live.an.gatePost : Live.an.eqPost)
+    : (state.rta.verb === 'pre' ? Live.an.chorusPost : Live.an.revPost);
+  if (!an) return null;
+  const buf = an._buf || (an._buf = new Uint8Array(an.frequencyBinCount));
+  an.getByteFrequencyData(buf);
+  const color = which === 'gate' ? 'rgba(74,222,128,.20)' : which === 'verb' ? 'rgba(167,139,250,.22)' : 'rgba(56,189,248,.20)';
+  return { data: buf, sampleRate: ensureCtx().sampleRate, fftSize: an.fftSize, color };
+}
+
+/* RTA + 播放头动画循环 */
+let rtaRaf = null;
+function startRtaLoop() {
+  if (rtaRaf) return;
+  const loop = () => {
+    rtaRaf = null;
+    if (state.activeTab === 'eq') mainEq.draw();
+    else if (state.activeTab === 'verb') revEq.draw();
+    else if (state.activeTab === 'gate') drawGateRta();
+    drawPlayWave();
+    if (Live.playing) rtaRaf = requestAnimationFrame(loop);
+  };
+  rtaRaf = requestAnimationFrame(loop);
+}
+
+/* ---------------- ⑤ 混响 IR 生成（方案 A：ER + velvet noise + 三频段衰减） ----------------
+   结构：早期反射簇（决定空间感）→ 密度渐增的 velvet noise 弥散尾巴（比白噪声顺滑不发毛）
+        → 全长做低/中/高三频段拆分，各自独立衰减（Bass Multi 控制低频衰减倍率）
+   特性：固定随机种子（同参数音色稳定）、能量归一化（换 Decay 湿声响度不飘）。
+   运行时开销不变：播放仍由 ConvolverNode 原生卷积完成，生成仅一次性几十毫秒。 */
+let irCache = { key: '', buf: null };
+
+/* 确定性伪随机（mulberry32）：同一种子序列固定，调参数不再"每次都换一个房间" */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function getIR(sampleRate) {
+  const v = state.verb;
+  const key = [v.type, v.decay, v.size, v.bassMulti, sampleRate].join('|');
+  if (irCache.key === key && irCache.buf) return irCache.buf;
+  const isHall = v.type === 'hall';
+  const rt = clamp(v.decay * v.size, 0.25, 9);           // 目标 RT60（秒）
+  const len = Math.max(256, Math.floor(sampleRate * rt));
+  const ir = makeBuffer(2, len, sampleRate);
+
+  // 三频段衰减时间常数：RT60 = 6.91·tau（衰减到 -60dB）
+  const tauMid = rt / 6.91;
+  const tauLow = tauMid * clamp(v.bassMulti, 0.3, 3);    // Bass Multi：低频尾巴更长/更短
+  const tauHigh = tauMid * (isHall ? 0.42 : 0.75);       // 高频天然衰减更快；Plate 保留更亮
+
+  // Hall / Plate 的性格参数
+  const erCount = isHall ? 10 : 16;                      // 早期反射个数
+  const erStart = isHall ? 0.008 : 0.0015;               // 首反射到达时间
+  const erEnd = isHall ? 0.080 : 0.030;                  // ER 簇持续（Hall 稀疏且晚，Plate 密且早）
+  const tailStart = isHall ? 0.024 : 0.003;              // 尾巴起点（Hall 与 ER 间留一点空隙）
+  const buildTime = isHall ? 0.14 : 0.035;               // 回声密度爬升时间（"绽放感"）
+  const lowGain = isHall ? 1.0 : 0.8;
+  const highGain = isHall ? 0.6 : 1.0;
+
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    // 种子只由 类型+声道 决定：改 Decay/Size 时脉冲图案不变、只是尾巴伸缩，听感连贯
+    const rand = mulberry32((isHall ? 0x9E3779B9 : 0x85EBCA6B) ^ (c * 0x27D4EB2F));
+
+    // --- 1) 早期反射簇：稀疏离散反射，幅度递减，左右声道图案独立（真正的去相关） ---
+    for (let k = 0; k < erCount; k++) {
+      const frac = (k + 0.25 + rand() * 0.6) / erCount;
+      const t = erStart + (erEnd - erStart) * Math.pow(frac, 1.6);   // 前密后疏
+      const idx = Math.floor(t * sampleRate);
+      if (idx + 1 >= len) break;
+      const amp = (isHall ? 0.62 : 0.45) * Math.pow(1 - k / erCount, 1.3)
+        * (0.65 + 0.35 * rand()) * (rand() < 0.5 ? -1 : 1);
+      d[idx] += amp * 0.72;            // 反射带一点一阶低通（墙面吸收）
+      d[idx + 1] += amp * 0.28;
+    }
+
+    // --- 2) 弥散尾巴：velvet noise（稀疏 ±1 脉冲），密度渐增 ---
+    const pulsesPerSec = 2200;
+    const grid = sampleRate / pulsesPerSec;
+    const firstPulse = Math.floor(tailStart * sampleRate);
+    const nPulses = Math.max(0, Math.floor((len - firstPulse) / grid));
+    for (let p = 0; p < nPulses; p++) {
+      const pos = Math.floor(firstPulse + p * grid + rand() * grid);
+      if (pos >= len) break;
+      const t = pos / sampleRate;
+      const build = Math.min(1, 0.12 + (t - tailStart) / buildTime);  // 回声密度堆积
+      d[pos] += (rand() < 0.5 ? -1 : 1) * build;
+    }
+
+    // --- 3) 三频段拆分 + 各自指数衰减（一次线性扫描，低成本） ---
+    // 一阶低通分频点：~260Hz / ~3.2kHz
+    const k1 = 1 - Math.exp(-2 * Math.PI * 260 / sampleRate);
+    const k2 = 1 - Math.exp(-2 * Math.PI * 3200 / sampleRate);
+    let lp1 = 0, lp2 = 0;
+    for (let i = 0; i < len; i++) {
+      const x = d[i];
+      lp1 += k1 * (x - lp1);           // 低频
+      lp2 += k2 * (x - lp2);           // 低+中
+      const low = lp1, mid = lp2 - lp1, high = x - lp2;
+      const t = i / sampleRate;
+      d[i] = low * lowGain * Math.exp(-t / tauLow)
+        + mid * Math.exp(-t / tauMid)
+        + high * highGain * Math.exp(-t / tauHigh);
+    }
+  }
+
+  // --- 4) 能量归一化（L2）：换 Decay 时湿声响度稳定；再限峰防炸 ---
+  let energy = 0, peak = 0;
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) { energy += d[i] * d[i]; }
+  }
+  let norm = energy > 0 ? 1.15 / Math.sqrt(energy / 2) : 1;   // 每声道 L2 ≈ 1.15
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) { d[i] *= norm; const a = Math.abs(d[i]); if (a > peak) peak = a; }
+  }
+  if (peak > 0.95) {
+    const s = 0.95 / peak;
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] *= s;
+    }
+  }
+  irCache = { key, buf: ir };
+  return ir;
+}
+
+/* ---------------- ⑥ 离线渲染与导出 ---------------- */
+function setExpProgress(pct) {
+  $('#expProgWrap').style.display = pct == null ? 'none' : 'block';
+  if (pct != null) $('#expProg').style.width = clamp(pct, 0, 100) + '%';
+}
+function setExpStage(cls, text) {
+  const el = $('#expPill');
+  el.style.display = 'block';
+  el.className = 'pill ' + cls;
+  el.textContent = text;
+}
+
+async function renderProcessed() {
+  setExpStage('busy', '⏳ 阶段 1/3：应用剪切…');
+  setExpProgress(5);
+  await tick();
+  const seg = ensureSegment();
+  setExpStage('busy', state.gate.on ? '⏳ 阶段 2/3：Gate 处理…' : '⏳ 阶段 2/3：Gate（未启用，跳过）');
+  setExpProgress(15);
+  await tick();
+  const input = currentProcBuffer();
+  setExpStage('busy', '⏳ 阶段 3/3：离线渲染（EQ + Chorus + 混响）… 请勿切出页面');
+  setExpProgress(30);
+  await tick();
+  const v = state.verb;
+  const chorusTail = state.chorus.on ? state.chorus.length / 1000 * (1 + state.chorus.pitchFudge) : 0;
+  const tail = v.type === 'off' ? chorusTail + 0.05 : clamp(v.decay * v.size + v.preDelay / 1000 + chorusTail, 0.3, 9.2);
+  const sr = input.sampleRate;
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const off = new OfflineCtx(2, Math.ceil((input.duration + tail) * sr), sr);
+  // 重建与试听完全一致的链路
+  const eqChain = mainEq.buildChain(off);
+  const chorusChain = createChorusChain(off); chorusChain.apply(state.chorus, false);
+  const revEqChain = revEq.buildChain(off);
+  const pre = off.createDelay(0.5); pre.delayTime.value = v.preDelay / 1000;
+  const conv = off.createConvolver();
+  const wet = off.createGain(); wet.gain.value = v.type === 'off' ? 0 : v.wet / 100;
+  const dry = off.createGain(); dry.gain.value = v.dry / 100;
+  const sum = off.createGain(); sum.gain.value = 1;
+  eqChain.output.connect(chorusChain.input);
+  chorusChain.output.connect(dry).connect(sum);
+  if (v.type !== 'off') {
+    conv.buffer = getIR(sr);
+    chorusChain.output.connect(pre); pre.connect(conv);
+    conv.connect(revEqChain.input);
+    revEqChain.output.connect(wet).connect(sum);
+  }
+  sum.connect(off.destination);
+  const src = off.createBufferSource();
+  src.buffer = input;
+  src.connect(eqChain.input);
+  src.start(0);
+  const rendered = await off.startRendering();
+  setExpProgress(70);
+  return rendered;
+}
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+function encodeWav(buf) {
+  const ch = Math.min(2, buf.numberOfChannels), sr = buf.sampleRate, len = buf.length;
+  const bytes = 44 + len * ch * 2;
+  const ab = new ArrayBuffer(bytes);
+  const dv = new DataView(ab);
+  const wStr = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  wStr(0, 'RIFF'); dv.setUint32(4, bytes - 8, true); wStr(8, 'WAVE');
+  wStr(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+  dv.setUint16(22, ch, true); dv.setUint32(24, sr, true);
+  dv.setUint32(28, sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+  wStr(36, 'data'); dv.setUint32(40, len * ch * 2, true);
+  const chans = [];
+  for (let c = 0; c < ch; c++) chans.push(buf.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < len; i++) {
+    for (let c = 0; c < ch; c++) {
+      const s = clamp(chans[c][i], -1, 1);
+      dv.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      o += 2;
+    }
+  }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+let lameLoading = null;
+function loadLame() {
+  if (window.lamejs || lameLoading) return lameLoading || Promise.resolve();
+  lameLoading = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'libs/lame.min.js';   // 相对路径，随站点静态部署
+    s.onload = res; s.onerror = () => rej(new Error('lame.min.js 加载失败'));
+    document.head.appendChild(s);
+  });
+  return lameLoading;
+}
+function getLame() {
+  const g = window.lamejs;
+  if (!g) return null;
+  if (g.Mp3Encoder) return g;
+  try { const inst = new g(); if (inst.Mp3Encoder) return inst; } catch (e) {}
+  return null;
+}
+async function encodeMp3(buf, kbps) {
+  await loadLame();
+  const lame = getLame();
+  if (!lame) throw new Error('MP3 编码器不可用');
+  const ch = Math.min(2, buf.numberOfChannels), sr = buf.sampleRate;
+  const enc = new lame.Mp3Encoder(ch, sr, kbps);
+  const l = buf.getChannelData(0);
+  const r = ch > 1 ? buf.getChannelData(1) : null;
+  const toI16 = (f32, a, b) => {
+    const out = new Int16Array(b - a);
+    for (let i = a; i < b; i++) { const s = clamp(f32[i], -1, 1); out[i - a] = s < 0 ? s * 0x8000 : s * 0x7FFF; }
+    return out;
+  };
+  const CHUNK = 1152 * 40;
+  const parts = [];
+  for (let i = 0; i < buf.length; i += CHUNK) {
+    const end = Math.min(buf.length, i + CHUNK);
+    const li = toI16(l, i, end);
+    const data = ch > 1 ? enc.encodeBuffer(li, toI16(r, i, end)) : enc.encodeBuffer(li);
+    if (data.length) parts.push(new Uint8Array(data));
+    const pct = 70 + (end / buf.length) * 28;
+    setExpProgress(pct);
+    setExpStage('busy', `⏳ MP3 编码中 ${Math.round((end / buf.length) * 100)}% … 请勿切出页面`);
+    await tick();
+  }
+  const fin = enc.flush();
+  if (fin.length) parts.push(new Uint8Array(fin));
+  return new Blob(parts, { type: 'audio/mpeg' });
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+}
+
+let exporting = false;
+async function doExport(format) {
+  if (exporting || !state.originalBuffer) return;
+  exporting = true;
+  $('#expWavBtn').disabled = true; $('#expMp3Btn').disabled = true;
+  Live.stop();
+  try {
+    const rendered = await renderProcessed();
+    const base = (state.fileName.replace(/\.[^.]+$/, '') || 'mix') + '-海绵宝宝音';
+    if (format === 'wav') {
+      setExpStage('busy', '⏳ 写入 WAV…');
+      setExpProgress(85); await tick();
+      downloadBlob(encodeWav(rendered), base + '.wav');
+    } else {
+      const blob = await encodeMp3(rendered, state.bitrate);
+      downloadBlob(blob, base + '.mp3');
+    }
+    setExpProgress(100);
+    setExpStage('ok', '✅ 完成！已开始下载（微信内如无下载，请在浏览器打开本页）');
+  } catch (e) {
+    console.warn('导出失败', e);
+    setExpStage('bad', '❌ 导出失败：' + (e && e.message ? e.message : '未知错误') + (format === 'mp3' ? '，可先用 WAV 导出' : ''));
+  } finally {
+    exporting = false;
+    setTimeout(() => setExpProgress(null), 1500);
+    updateEnableStates();
+  }
+}
+
+/* ---------------- ②b 两个 EQ 实例 ---------------- */
+const mainEq = createEqUnit({
+  canvasSel: '#eqCanvas', tabsSel: '#eqFilterTabs', bellTabsSel: '#eqBellTabs',
+  qSel: '#eqQ', qLabSel: '#eqQLab', bandChipsSel: '#eqBandChips',
+  bellCount: 6, defaultBellGain: 6,   // 混音场景默认 +6dB（训练页是 +31）
+  onChange: () => { applyEqLive(); updateExpSummary(); },
+  rtaFn: () => rtaData('eq'),
+});
+let syncingVerbCut = false;
+let revEqReady = false;
+const revEq = createEqUnit({
+  canvasSel: '#rvCanvas', tabsSel: '#rvFilterTabs', bellTabsSel: '#rvBellTabs',
+  qSel: '#rvQ', qLabSel: '#rvQLab', bandChipsSel: null,
+  bellCount: 2, defaultBellGain: 4,
+  onChange: () => {
+    if (!revEqReady) return;
+    syncVerbCutFromRevEq();
+    applyReverbLive();
+  },
+  rtaFn: () => rtaData('verb'),
+});
+revEqReady = true;
+
+/* Low Cut / High Cut 滑杆 ↔ 混响 EQ 的低切/高切滤波器（同一组参数） */
+function syncRevEqFromSliders() {
+  if (syncingVerbCut) return;
+  syncingVerbCut = true;
+  const hp = revEq.filters.highpass, lp = revEq.filters.lowpass;
+  hp.freq = state.verb.lowCut; hp.enabled = state.verb.lowCut > 24;
+  lp.freq = state.verb.highCut; lp.enabled = state.verb.highCut < 19500;
+  revEq.refresh();
+  syncingVerbCut = false;
+}
+function syncVerbCutFromRevEq() {
+  if (syncingVerbCut) return;
+  syncingVerbCut = true;
+  const hp = revEq.filters.highpass, lp = revEq.filters.lowpass;
+  state.verb.lowCut = hp.enabled ? Math.round(hp.freq) : 20;
+  state.verb.highCut = lp.enabled ? Math.round(lp.freq) : 20000;
+  syncVerbSliderLabels();
+  syncingVerbCut = false;
+}
+
+/* ---------------- ⑦ 模板（localStorage） ---------------- */
+const PRESET_KEY = 'spongebobExport.userPresets.v1';
+function defaultParams() {
+  return {
+    cut: { mode: 'keep', start: 0, end: null, rmStart: 0, rmEnd: 0 },
+    gate: { on: false, threshold: -45, reduction: 80, ratio: 20, attack: 5, hold: 60, release: 120 },
+    eq: { enabled: true, filters: {} },
+    chorus: { on: true, length: 80, voices: 1, rate: 4.2, pitchFudge: 0.13, wetDb: -14, dryDb: -4 },
+    verb: { type: 'off', preDelay: 20, decay: 2.2, size: 1.0, lowCut: 120, highCut: 7500, bassMulti: 1.0, wet: 25, dry: 100, eq: { enabled: true, filters: {} } },
+    bitrate: 192,
+  };
+}
+function deepMerge(base, extra) {
+  const out = JSON.parse(JSON.stringify(base));
+  (function merge(a, b) {
+    Object.keys(b || {}).forEach(k => {
+      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]);
+      else a[k] = b[k];
+    });
+  })(out, extra);
+  return out;
+}
+/* 内置模板（不可删除） */
+const BUILTIN_PRESETS = {
+  '歌手预设 - 清晰人声': deepMerge(defaultParams(), {
+    gate: { on: true, threshold: -50, reduction: 80, ratio: 20 },
+    eq: { filters: { highpass: { freq: 80, enabled: true, q: 0.707 }, bell: { freq: 250, gain: -3, q: 1.4, enabled: true }, bell2: { freq: 3000, gain: 2.5, q: 1.6, enabled: true }, highshelf: { freq: 12000, gain: 2, q: 0.707, enabled: true } } },
+    verb: { type: 'plate', wet: 18, decay: 1.4, preDelay: 30, lowCut: 150, highCut: 8000,
+      eq: { filters: { highpass: { freq: 150, enabled: true, q: 0.707 }, lowpass: { freq: 8000, enabled: true, q: 0.707 } } } },
+  }),
+  '歌手预设 - 温暖人声': deepMerge(defaultParams(), {
+    eq: { filters: { highpass: { freq: 70, enabled: true, q: 0.707 }, lowshelf: { freq: 180, gain: 2, q: 0.707, enabled: true }, bell: { freq: 3000, gain: 1.5, q: 1.6, enabled: true }, highshelf: { freq: 10000, gain: 1, q: 0.707, enabled: true } } },
+    verb: { type: 'hall', wet: 20, decay: 1.8, preDelay: 25, lowCut: 130, highCut: 7000,
+      eq: { filters: { highpass: { freq: 130, enabled: true, q: 0.707 }, lowpass: { freq: 7000, enabled: true, q: 0.707 } } } },
+  }),
+  '歌手预设 - 短视频人声': deepMerge(defaultParams(), {
+    gate: { on: true, threshold: -45, reduction: 80, ratio: 20, release: 150 },
+    eq: { filters: { highpass: { freq: 90, enabled: true, q: 0.707 }, bell: { freq: 4000, gain: 3, q: 1.8, enabled: true }, highshelf: { freq: 12000, gain: 2.5, q: 0.707, enabled: true } } },
+    verb: { type: 'plate', wet: 12, decay: 1.1, preDelay: 15, lowCut: 180, highCut: 9000,
+      eq: { filters: { highpass: { freq: 180, enabled: true, q: 0.707 }, lowpass: { freq: 9000, enabled: true, q: 0.707 } } } },
+  }),
+  '歌手预设 - 大厅空间': deepMerge(defaultParams(), {
+    eq: { filters: { highpass: { freq: 60, enabled: true, q: 0.707 } } },
+    verb: { type: 'hall', wet: 32, decay: 2.8, size: 1.2, preDelay: 40, lowCut: 110, highCut: 6500, bassMulti: 1.2,
+      eq: { filters: { highpass: { freq: 110, enabled: true, q: 0.707 }, lowpass: { freq: 6500, enabled: true, q: 0.707 } } } },
+  }),
+  '歌手预设 - 板式流行': deepMerge(defaultParams(), {
+    eq: { filters: { highpass: { freq: 85, enabled: true, q: 0.707 }, bell: { freq: 4500, gain: 2, q: 1.7, enabled: true } } },
+    verb: { type: 'plate', wet: 26, decay: 1.6, preDelay: 20, lowCut: 160, highCut: 9000, bassMulti: 0.8,
+      eq: { filters: { highpass: { freq: 160, enabled: true, q: 0.707 }, lowpass: { freq: 9000, enabled: true, q: 0.707 } } } },
+  }),
+};
+function loadUserPresets() {
+  try { return JSON.parse(localStorage.getItem(PRESET_KEY) || '{}'); } catch (e) { return {}; }
+}
+function saveUserPresets(map) {
+  try { localStorage.setItem(PRESET_KEY, JSON.stringify(map)); } catch (e) { alert('模板保存失败：浏览器存储不可用'); }
+}
+function collectParams() {
+  return {
+    cut: Object.assign({}, state.cut),
+    gate: Object.assign({}, state.gate),
+    eq: mainEq.getParams(),
+    chorus: Object.assign({}, state.chorus),
+    verb: Object.assign({}, state.verb, { eq: revEq.getParams() }),
+    bitrate: state.bitrate,
+  };
+}
+function applyParams(p) {
+  const full = deepMerge(defaultParams(), p || {});
+  Object.assign(state.cut, {
+    mode: full.cut.mode === 'remove' ? 'remove' : 'keep',
+    start: +full.cut.start || 0,
+    end: full.cut.end == null ? (state.originalBuffer ? state.originalBuffer.duration : 0) : +full.cut.end,
+    rmStart: +full.cut.rmStart || 0,
+    rmEnd: +full.cut.rmEnd || 0,
+  });
+  state.cutDirty = true;
+  Object.assign(state.gate, full.gate);
+  state.gatedBuffer = null;
+  mainEq.setParams(full.eq);
+  Object.assign(state.chorus, full.chorus);
+  const ve = full.verb.eq;
+  Object.assign(state.verb, full.verb); delete state.verb.eq;
+  revEq.setParams(ve);
+  syncRevEqFromSliders();
+  state.bitrate = +full.bitrate || 192;
+  syncAllUi();
+  applyRouting();          // 参数实时生效，不打断播放
+  Live.refreshSource();    // 剪切范围变了才需要换片段源（内部自带进度保持）
+}
+function refreshPresetSelect() {
+  const sel = $('#presetSelect');
+  sel.innerHTML = '';
+  const g1 = document.createElement('optgroup'); g1.label = '内置模板';
+  Object.keys(BUILTIN_PRESETS).forEach(name => {
+    const o = document.createElement('option'); o.value = 'b:' + name; o.textContent = name; g1.appendChild(o);
+  });
+  sel.appendChild(g1);
+  const users = loadUserPresets();
+  const names = Object.keys(users);
+  if (names.length) {
+    const g2 = document.createElement('optgroup'); g2.label = '我的模板';
+    names.forEach(name => {
+      const o = document.createElement('option'); o.value = 'u:' + name; o.textContent = name; g2.appendChild(o);
+    });
+    sel.appendChild(g2);
+  }
+}
+
+/* ---------------- ⑧ UI 绑定与启动 ---------------- */
+function setPill(cls, text) {
+  const el = $('#statusPill');
+  el.className = 'pill' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+}
+function updateTransport() {
+  const btn = $('#playPauseBtn');
+  btn.textContent = Live.playing ? '⏸ 暂停' : '▶ 播放';
+  btn.classList.toggle('playing', Live.playing);
+  if (!state.originalBuffer) return;
+  if (Live.playing) {
+    const raw = state.cmp.all === 'before';
+    setPill(raw ? 'flat' : 'proc',
+      raw ? '🔵 正在听：处理前（原声片段）' : '🟠 正在听：处理后（Gate + EQ + Chorus + 混响）');
+  } else {
+    setPill('', '⏸ 停在 ' + fmtTime(Live.position()) + '（点波形可定位，播放从此处继续）');
+  }
+}
+/* 实时对比按钮外观：后=蓝 / 前=橙；总效果=前 时单项对比不可用（整链已旁通） */
+function updateCmpUi() {
+  [['#cmpAll', 'all', '总效果'], ['#cmpGate', 'gate', 'Gate'], ['#cmpEq', 'eq', 'EQ'], ['#cmpChorus', 'chorus', 'Chorus'], ['#cmpRev', 'rev', '混响']].forEach(([sel, key, name]) => {
+    const after = state.cmp[key] === 'after';
+    const btn = $(sel);
+    btn.textContent = `${name}：${after ? '后' : '前'}`;
+    btn.classList.toggle('after', after);
+    btn.classList.toggle('before', !after);
+  });
+  $('#cmpGate').disabled = state.cmp.all === 'before';
+  $('#cmpEq').disabled = state.cmp.all === 'before';
+  $('#cmpChorus').disabled = state.cmp.all === 'before';
+  $('#cmpRev').disabled = state.cmp.all === 'before';
+}
+function updateEnableStates() {
+  const has = !!state.originalBuffer;
+  ['#playPauseBtn', '#cutPreviewBtn', '#cutApplyBtn', '#expWavBtn', '#expMp3Btn']
+    .forEach(s => { $(s).disabled = !has || exporting; });
+}
+function segKeptSeconds() {
+  const d = state.originalBuffer ? state.originalBuffer.duration : 0;
+  if (state.cut.mode === 'keep') return clamp((state.cut.end || d) - state.cut.start, 0, d);
+  return d - clamp(state.cut.rmEnd - state.cut.rmStart, 0, d);
+}
+function updateCutInfo() {
+  if (!state.originalBuffer) { $('#cutInfo').textContent = '上传音频后可剪切。'; return; }
+  const d = state.originalBuffer.duration;
+  $('#cutInfo').innerHTML =
+    `原始总时长 <b>${fmtTime(d)}</b> · 当前保留 <b>${fmtTime(segKeptSeconds())}</b>` +
+    (state.cutDirty ? '（试听/导出时自动应用）' : ' · 已应用 ✓');
+  drawWave();
+  updateExpSummary();
+}
+function updateExpSummary() {
+  if (!state.originalBuffer) { $('#expSummary').textContent = '上传音频后可导出。'; return; }
+  const v = state.verb;
+  $('#expSummary').innerHTML =
+    `将导出：片段 <b>${fmtTime(segKeptSeconds())}</b> · Gate <b>${state.gate.on ? '开 ' + gateRatioText(state.gate.ratio) : '关'}</b>` +
+    ` · EQ <b>${mainEq.enabled ? mainEq.activeCount() + ' 点' : '取消'}</b>` +
+    ` · Chorus <b>${state.chorus.on ? state.chorus.voices + ' 声部 / ' + state.chorus.wetDb + 'dB' : '关'}</b>` +
+    ` · 混响 <b>${v.type === 'off' ? '关' : (v.type === 'hall' ? 'Hall' : 'Plate') + ' ' + v.wet + '%'}</b>`;
+}
+
+/* --- 波形（简易峰值图 + 保留区域高亮，点按设置最近边界） --- */
+function computePeaks(buf) {
+  const bins = 480, d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / bins));
+  const peaks = new Float32Array(bins);
+  for (let b = 0; b < bins; b++) {
+    let m = 0;
+    const a = b * step, e = Math.min(d.length, a + step);
+    for (let i = a; i < e; i += 4) { const v = Math.abs(d[i]); if (v > m) m = v; }
+    peaks[b] = m;
+  }
+  return peaks;
+}
+function drawWave() {
+  const canvas = $('#waveCanvas');
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#101827'; c.fillRect(0, 0, w, h);
+  if (!state.peaks || !state.originalBuffer) return;
+  const d = state.originalBuffer.duration;
+  const kept = t => state.cut.mode === 'keep'
+    ? (t >= state.cut.start && t <= (state.cut.end || d))
+    : (t <= state.cut.rmStart || t >= state.cut.rmEnd);
+  const bins = state.peaks.length;
+  for (let b = 0; b < bins; b++) {
+    const t = (b / bins) * d;
+    const x = (b / bins) * w;
+    const amp = Math.max(0.02, state.peaks[b]) * (h / 2 - 3);
+    c.fillStyle = kept(t) ? '#38bdf8' : 'rgba(147,164,189,.25)';
+    c.fillRect(x, h / 2 - amp, Math.max(1, w / bins - 0.5), amp * 2);
+  }
+  // 边界线
+  const marks = state.cut.mode === 'keep' ? [state.cut.start, state.cut.end || d] : [state.cut.rmStart, state.cut.rmEnd];
+  c.strokeStyle = '#fbbf24'; c.lineWidth = 2;
+  marks.forEach(t => {
+    const x = (t / d) * w;
+    c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke();
+  });
+}
+$('#waveCanvas').addEventListener('pointerdown', e => {
+  if (!state.originalBuffer) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const t = clamp((e.clientX - rect.left) / rect.width, 0, 1) * state.originalBuffer.duration;
+  const cut = state.cut;
+  if (cut.mode === 'keep') {
+    if (Math.abs(t - cut.start) <= Math.abs(t - (cut.end || state.originalBuffer.duration))) cut.start = Math.min(t, (cut.end || t) - 0.1);
+    else cut.end = Math.max(t, cut.start + 0.1);
+  } else {
+    if (Math.abs(t - cut.rmStart) <= Math.abs(t - cut.rmEnd)) cut.rmStart = Math.min(t, cut.rmEnd);
+    else cut.rmEnd = Math.max(t, cut.rmStart);
+  }
+  markCutDirty();
+  syncCutUi();
+});
+
+/* --- 播放波形（当前片段）+ 播放头 + 点按定位 --- */
+function drawPlayWave() {
+  const canvas = $('#playWave');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#101827'; c.fillRect(0, 0, w, h);
+  const peaks = state.segPeaks;
+  const dur = Live.segDur();
+  if (!peaks || !dur) return;
+  const bins = peaks.length;
+  const pos = Live.position();
+  const posX = (pos / dur) * w;
+  for (let b = 0; b < bins; b++) {
+    const x = (b / bins) * w;
+    const amp = Math.max(0.02, peaks[b]) * (h / 2 - 3);
+    c.fillStyle = x <= posX ? '#38bdf8' : 'rgba(147,164,189,.35)';
+    c.fillRect(x, h / 2 - amp, Math.max(1, w / bins - 0.5), amp * 2);
+  }
+  // 播放头
+  c.strokeStyle = '#fbbf24'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(posX, 0); c.lineTo(posX, h); c.stroke();
+  // 时间
+  c.fillStyle = '#e8eef7'; c.font = '11px sans-serif';
+  c.fillText(fmtTime(pos) + ' / ' + fmtTime(dur), 6, 12);
+}
+$('#playWave').addEventListener('pointerdown', e => {
+  const dur = Live.segDur();
+  if (!dur) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  Live.seek(clamp((e.clientX - rect.left) / rect.width, 0, 1) * dur);
+});
+
+/* --- Gate 面板：调音台式输入/输出动态曲线 + 实时检测点 --- */
+function drawGateRta() {
+  const canvas = $('#gateCanvas');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#101827'; c.fillRect(0, 0, w, h);
+  const padL = 39, padR = 10, padB = 35, padT = 12;
+  const gw = w - padL - padR, gh = h - padT - padB;
+  const DB_MIN = -100, DB_MAX = 0;
+  const xOf = db => padL + (clamp(db, DB_MIN, DB_MAX) - DB_MIN) / (DB_MAX - DB_MIN) * gw;
+  const yOf = db => padT + (1 - (clamp(db, DB_MIN, DB_MAX) - DB_MIN) / (DB_MAX - DB_MIN)) * gh;
+
+  // 横纵轴使用同一 dBFS 标尺：不再把频谱 bin 当作 Gate 检测电平。
+  c.strokeStyle = '#243552'; c.fillStyle = '#6f83a4'; c.lineWidth = 1; c.font = '10px sans-serif';
+  [-100, -80, -60, -40, -20, 0].forEach(db => {
+    const x = xOf(db), y = yOf(db);
+    c.beginPath(); c.moveTo(x, padT); c.lineTo(x, padT + gh); c.stroke();
+    c.beginPath(); c.moveTo(padL, y); c.lineTo(padL + gw, y); c.stroke();
+    c.fillText(String(db), 4, y + 3);
+    const tw = c.measureText(String(db)).width;
+    c.fillText(String(db), clamp(x - tw / 2, padL - 2, padL + gw - tw), padT + gh + 13);
+  });
+  c.fillStyle = '#91a4c4'; c.font = '10px sans-serif';
+  c.fillText('输入 dBFS →', padL + Math.max(0, (gw - c.measureText('输入 dBFS →').width) / 2), h - 5);
+  c.save(); c.translate(10, padT + 54); c.rotate(-Math.PI / 2); c.fillText('输出 dBFS →', 0, 0); c.restore();
+
+  // 1:1 参考线。
+  c.strokeStyle = '#52647f'; c.setLineDash([4, 4]); c.lineWidth = 1;
+  c.beginPath(); c.moveTo(xOf(DB_MIN), yOf(DB_MIN)); c.lineTo(xOf(0), yOf(0)); c.stroke();
+  c.setLineDash([]);
+
+  // 静态扩展曲线：Threshold / Ratio / Reduction 任一变化都会立即改变图形。
+  c.beginPath();
+  for (let i = 0; i <= 300; i++) {
+    const inputDb = DB_MIN + (DB_MAX - DB_MIN) * i / 300;
+    const env = Math.pow(10, inputDb / 20);
+    const gain = inputDb >= state.gate.threshold ? 1 : gateTargetGain(env, state.gate);
+    const outputDb = clamp(inputDb + 20 * Math.log10(Math.max(gain, 1e-8)), DB_MIN, DB_MAX);
+    const x = xOf(inputDb), y = yOf(outputDb);
+    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+  }
+  c.strokeStyle = '#38bdf8'; c.lineWidth = 2.4; c.stroke();
+
+  // Threshold 使用黄色竖线，与处理器实际比较的时域 dBFS 完全同源。
+  const thX = xOf(state.gate.threshold);
+  c.strokeStyle = '#fbbf24'; c.setLineDash([5, 4]); c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(thX, padT); c.lineTo(thX, padT + gh); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = '#fbbf24'; c.font = '11px sans-serif';
+  const thText = `T ${state.gate.threshold}dB`;
+  c.fillText(thText, clamp(thX + 4, padL + 3, padL + gw - c.measureText(thText).width), padT + 12);
+
+  const bypassed = state.cmp.all === 'before' || state.cmp.gate === 'before';
+  const phaseNames = { open: '已开门', attack: '正在开门', hold: '保持', release: '正在关门', attenuate: '稳定压低', closed: '已关门', bypass: '已旁通' };
+  const phaseColors = { open: '#4ade80', attack: '#38bdf8', hold: '#fbbf24', release: '#fb923c', attenuate: '#f87171', closed: '#f87171', bypass: '#94a3b8' };
+  const phase = !state.gate.on || bypassed ? 'bypass' : Live.gatePhase;
+  if (Live.built && Live.playing) {
+    const inputDb = clamp(Live.gateInputDb, DB_MIN, DB_MAX);
+    const outputDb = bypassed || !state.gate.on ? inputDb : clamp(Live.gateOutputDb, DB_MIN, DB_MAX);
+    c.beginPath(); c.arc(xOf(inputDb), yOf(outputDb), 5, 0, Math.PI * 2);
+    c.fillStyle = phaseColors[phase] || '#e8eef7'; c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
+  }
+
+  c.fillStyle = '#dce7f7'; c.font = '11px sans-serif';
+  c.fillText(`A ${state.gate.attack}ms · H ${state.gate.hold}ms · R ${state.gate.release}ms`, padL + 5, padT + gh - 7);
+  const holdText = phase === 'hold' ? ` ${Live.gateHoldRemainingMs.toFixed(0)}ms` : '';
+  const runText = !state.gate.on ? 'Gate 未启用' : !Live.playing ? 'Gate 等待播放' : bypassed ? 'Gate 已旁通' : `${phaseNames[phase] || '等待信号'}${holdText}`;
+  const levels = Live.built && Live.playing
+    ? `输入 ${Live.gateInputDb.toFixed(1)}dBFS · 输出 ${(bypassed ? Live.gateInputDb : Live.gateOutputDb).toFixed(1)}dBFS · 压低 ${(bypassed ? 0 : Live.gateReductionDb).toFixed(1)}dB`
+    : '播放音频后显示实时输入/输出电平';
+  $('#gateStatus').textContent = `${runText} · ${levels} · ${gateRatioText(state.gate.ratio)} · 最大 ${gateReductionText(state.gate.reduction)}`;
+}
+
+/* --- 剪切 UI 同步 --- */
+function markCutDirty() { state.cutDirty = true; }
+function syncCutUi() {
+  const d = state.originalBuffer ? state.originalBuffer.duration : 0;
+  const c = state.cut;
+  if (c.end == null || c.end === 0) c.end = d;
+  $('#cutKeepUi').style.display = c.mode === 'keep' ? '' : 'none';
+  $('#cutRemoveUi').style.display = c.mode === 'remove' ? '' : 'none';
+  $$('#cutMode button').forEach(b => b.classList.toggle('sel', b.dataset.mode === c.mode));
+  const toRange = t => d ? Math.round((t / d) * 1000) : 0;
+  $('#cutStartRange').value = toRange(c.start); $('#cutEndRange').value = toRange(c.end);
+  $('#rmStartRange').value = toRange(c.rmStart); $('#rmEndRange').value = toRange(c.rmEnd);
+  $('#cutStartNum').value = c.start.toFixed(1); $('#cutEndNum').value = c.end.toFixed(1);
+  $('#rmStartNum').value = c.rmStart.toFixed(1); $('#rmEndNum').value = c.rmEnd.toFixed(1);
+  $('#cutStartLab').textContent = c.start.toFixed(1) + 's';
+  $('#cutEndLab').textContent = c.end.toFixed(1) + 's';
+  $('#rmStartLab').textContent = c.rmStart.toFixed(1) + 's';
+  $('#rmEndLab').textContent = c.rmEnd.toFixed(1) + 's';
+  updateCutInfo();
+}
+function bindCutControl(rangeSel, numSel, get, set) {
+  $(rangeSel).addEventListener('input', () => {
+    const d = state.originalBuffer ? state.originalBuffer.duration : 0;
+    set((+$(rangeSel).value / 1000) * d);
+    markCutDirty(); syncCutUi();
+  });
+  $(numSel).addEventListener('change', () => {
+    set(+$(numSel).value || 0);
+    markCutDirty(); syncCutUi();
+  });
+}
+bindCutControl('#cutStartRange', '#cutStartNum', () => state.cut.start, v => { state.cut.start = clamp(v, 0, (state.cut.end || 1e9) - 0.1); });
+bindCutControl('#cutEndRange', '#cutEndNum', () => state.cut.end, v => { state.cut.end = clamp(v, state.cut.start + 0.1, state.originalBuffer ? state.originalBuffer.duration : v); });
+bindCutControl('#rmStartRange', '#rmStartNum', () => state.cut.rmStart, v => { state.cut.rmStart = clamp(v, 0, state.cut.rmEnd); });
+bindCutControl('#rmEndRange', '#rmEndNum', () => state.cut.rmEnd, v => { state.cut.rmEnd = clamp(v, state.cut.rmStart, state.originalBuffer ? state.originalBuffer.duration : v); });
+
+$$('#cutMode button').forEach(b => b.addEventListener('click', () => {
+  state.cut.mode = b.dataset.mode;
+  markCutDirty(); syncCutUi();
+}));
+$$('#panel-cut [data-quick]').forEach(b => b.addEventListener('click', () => {
+  if (!state.originalBuffer) return;
+  const d = state.originalBuffer.duration;
+  state.cut.mode = 'keep';
+  state.cut.start = 0;
+  state.cut.end = b.dataset.quick === 'all' ? d : Math.min(d, +b.dataset.quick);
+  markCutDirty(); syncCutUi();
+}));
+$('#cutPreviewBtn').addEventListener('click', () => { ensureSegment(); Live.play(0); });
+$('#cutStopBtn').addEventListener('click', () => Live.stop());
+$('#cutApplyBtn').addEventListener('click', () => {
+  markCutDirty(); ensureSegment(); syncCutUi();
+  Live.refreshSource();   // 正在播放则以新片段热接续
+});
+$('#cutResetBtn').addEventListener('click', () => {
+  const d = state.originalBuffer ? state.originalBuffer.duration : 0;
+  Object.assign(state.cut, { start: 0, end: d, rmStart: 0, rmEnd: 0 });
+  markCutDirty(); ensureSegment(); syncCutUi();
+});
+
+/* --- Gate UI（试听走实时门，参数即时生效，无需重启音源） --- */
+function gateChanged() {
+  state.gate.on = $('#gateOn').checked;
+  state.gate.threshold = +$('#gateTh').value;
+  state.gate.reduction = +$('#gateRed').value;
+  state.gate.ratio = +$('#gateRatio').value;
+  state.gate.attack = +$('#gateAtk').value;
+  state.gate.hold = +$('#gateHold').value;
+  state.gate.release = +$('#gateRel').value;
+  $('#gateThLab').textContent = state.gate.threshold + 'dB';
+  $('#gateRedLab').textContent = gateReductionText(state.gate.reduction);
+  $('#gateRatioLab').textContent = gateRatioText(state.gate.ratio);
+  $('#gateAtkLab').textContent = state.gate.attack + 'ms';
+  $('#gateHoldLab').textContent = state.gate.hold + 'ms';
+  $('#gateRelLab').textContent = state.gate.release + 'ms';
+  resetGateRuntime(Live);
+  state.gatedBuffer = null;   // 仅导出缓存失效；实时 Gate 直接读参数
+  updateExpSummary();
+  drawGateRta();
+}
+['#gateOn', '#gateTh', '#gateRed', '#gateRatio', '#gateAtk', '#gateHold', '#gateRel'].forEach(s => $(s).addEventListener('input', gateChanged));
+
+/* --- EQ 总开关 --- */
+$('#eqToggleBtn').addEventListener('click', () => {
+  mainEq.setEnabled(!mainEq.enabled);
+  $('#eqToggleBtn').textContent = mainEq.enabled ? 'EQ 取消' : 'EQ 作用';
+  $('#eqToggleBtn').classList.toggle('primary', !mainEq.enabled);
+  applyEqLive(); updateExpSummary();
+});
+
+/* --- Chorus UI --- */
+function syncChorusUi() {
+  const c = state.chorus;
+  $('#chorusOn').checked = c.on;
+  $('#chLength').value = c.length; $('#chLengthLab').textContent = Math.round(c.length) + ' ms';
+  $('#chVoices').value = c.voices; $('#chVoicesLab').textContent = Math.round(c.voices);
+  $('#chRate').value = Math.round(c.rate * 10); $('#chRateLab').textContent = c.rate.toFixed(1) + ' Hz';
+  $('#chFudge').value = Math.round(c.pitchFudge * 100); $('#chFudgeLab').textContent = c.pitchFudge.toFixed(2);
+  $('#chWet').value = c.wetDb; $('#chWetLab').textContent = Math.round(c.wetDb) + ' dB';
+  $('#chDry').value = c.dryDb; $('#chDryLab').textContent = Math.round(c.dryDb) + ' dB';
+}
+function chorusChanged() {
+  Object.assign(state.chorus, {
+    on: $('#chorusOn').checked,
+    length: +$('#chLength').value,
+    voices: +$('#chVoices').value,
+    rate: +$('#chRate').value / 10,
+    pitchFudge: +$('#chFudge').value / 100,
+    wetDb: +$('#chWet').value,
+    dryDb: +$('#chDry').value,
+  });
+  syncChorusUi(); applyChorusLive(); updateExpSummary();
+}
+['#chorusOn', '#chLength', '#chVoices', '#chRate', '#chFudge', '#chWet', '#chDry']
+  .forEach(s => $(s).addEventListener('input', chorusChanged));
+
+/* --- 混响 UI --- */
+const verbSliderDefs = [
+  ['#vPre', '#vPreLab', v => v, v => Math.round(v) + 'ms', 'preDelay'],
+  ['#vDec', '#vDecLab', v => v / 10, v => v.toFixed(1) + 's', 'decay'],
+  ['#vSize', '#vSizeLab', v => v / 100, v => v.toFixed(2), 'size'],
+  ['#vBass', '#vBassLab', v => v / 100, v => v.toFixed(1) + '×', 'bassMulti'],
+  ['#vWet', '#vWetLab', v => v, v => Math.round(v) + '%', 'wet'],
+  ['#vDry', '#vDryLab', v => v, v => Math.round(v) + '%', 'dry'],
+];
+verbSliderDefs.forEach(([sel, labSel, conv, fmt, key]) => {
+  $(sel).addEventListener('input', () => {
+    state.verb[key] = conv(+$(sel).value);
+    $(labSel).textContent = fmt(state.verb[key]);
+    applyReverbLive(); updateExpSummary();
+  });
+});
+/* Low/High Cut 用对数映射的独立滑杆 */
+const cutFreqFromSlider = (v, lo, hi) => Math.round(lo * Math.pow(hi / lo, v / 1000));
+const cutSliderFromFreq = (f, lo, hi) => Math.round(1000 * Math.log(f / lo) / Math.log(hi / lo));
+$('#vLo').addEventListener('input', () => {
+  state.verb.lowCut = cutFreqFromSlider(+$('#vLo').value, 20, 1000);
+  syncVerbSliderLabels(); syncRevEqFromSliders(); applyReverbLive();
+});
+$('#vHi').addEventListener('input', () => {
+  state.verb.highCut = cutFreqFromSlider(+$('#vHi').value, 1000, 20000);
+  syncVerbSliderLabels(); syncRevEqFromSliders(); applyReverbLive();
+});
+function syncVerbSliderLabels() {
+  const v = state.verb;
+  $('#vPre').value = v.preDelay; $('#vPreLab').textContent = Math.round(v.preDelay) + 'ms';
+  $('#vDec').value = Math.round(v.decay * 10); $('#vDecLab').textContent = v.decay.toFixed(1) + 's';
+  $('#vSize').value = Math.round(v.size * 100); $('#vSizeLab').textContent = v.size.toFixed(2);
+  $('#vBass').value = Math.round(v.bassMulti * 100); $('#vBassLab').textContent = v.bassMulti.toFixed(1) + '×';
+  $('#vWet').value = v.wet; $('#vWetLab').textContent = Math.round(v.wet) + '%';
+  $('#vDry').value = v.dry; $('#vDryLab').textContent = Math.round(v.dry) + '%';
+  $('#vLo').value = cutSliderFromFreq(clamp(v.lowCut, 20, 1000), 20, 1000);
+  $('#vLoLab').textContent = hzLabel(v.lowCut);
+  $('#vHi').value = cutSliderFromFreq(clamp(v.highCut, 1000, 20000), 1000, 20000);
+  $('#vHiLab').textContent = hzLabel(v.highCut);
+  $$('#verbType button').forEach(b => b.classList.toggle('sel', b.dataset.type === v.type));
+}
+$$('#verbType button').forEach(b => b.addEventListener('click', () => {
+  state.verb.type = b.dataset.type;
+  syncVerbSliderLabels(); applyReverbLive(); updateExpSummary();
+}));
+
+/* --- 模板 UI --- */
+$('#presetSave').addEventListener('click', () => {
+  const raw = $('#presetName').value.trim();
+  const name = '歌手预设 - ' + (raw || '未命名');
+  const users = loadUserPresets();
+  users[name] = collectParams();
+  saveUserPresets(users);
+  refreshPresetSelect();
+  $('#presetSelect').value = 'u:' + name;
+  alert('已保存模板：' + name + '（保存在当前浏览器）');
+});
+$('#presetApply').addEventListener('click', () => {
+  const val = $('#presetSelect').value;
+  if (!val) return;
+  const [kind, name] = [val.slice(0, 1), val.slice(2)];
+  const p = kind === 'b' ? BUILTIN_PRESETS[name] : loadUserPresets()[name];
+  if (!p) return;
+  applyParams(p);
+  setPill('ok', '✅ 已应用模板：' + name);
+});
+$('#presetDelete').addEventListener('click', () => {
+  const val = $('#presetSelect').value;
+  if (!val) return;
+  if (val.startsWith('b:')) { alert('内置模板不可删除'); return; }
+  const name = val.slice(2);
+  if (!confirm('删除模板「' + name + '」？')) return;
+  const users = loadUserPresets();
+  delete users[name];
+  saveUserPresets(users);
+  refreshPresetSelect();
+});
+
+/* --- 上传 --- */
+$('#pickBtn').addEventListener('click', () => {
+  const input = $('#fileInput');
+  input.value = '';
+  input.click();
+});
+$('#fileInput').addEventListener('click', e => { e.currentTarget.value = ''; });
+$('#fileInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  Live.stop();
+  setPill('busy', '⏳ 解码中：' + file.name);
+  try {
+    ensureCtx();
+    const buf = await decodeArrayBuffer(await file.arrayBuffer());
+    state.fileName = file.name;
+    state.originalBuffer = buf;
+    state.segmentBuffer = null; state.gatedBuffer = null;
+    Object.assign(state.cut, { start: 0, end: buf.duration, rmStart: Math.min(10, buf.duration / 3), rmEnd: Math.min(20, buf.duration / 3 * 2) });
+    state.cutDirty = true;
+    state.peaks = computePeaks(buf);
+    const mb = (file.size / 1024 / 1024).toFixed(1);
+    $('#fileMeta').innerHTML =
+      `<b>${file.name}</b><br>时长 ${fmtTime(buf.duration)} · 采样率 ${buf.sampleRate}Hz · ` +
+      `${buf.numberOfChannels} 声道 · ${mb}MB`;
+    if (buf.duration > 300) {
+      setPill('busy', '⚠️ 音频超过 5 分钟：可以处理，但手机端渲染/编码会比较慢，建议先剪切');
+    } else {
+      setPill('ok', '✅ 已加载，可以开始处理');
+    }
+    Live.offset = 0;
+    ensureSegment();
+    syncCutUi();
+    updateEnableStates();
+    drawPlayWave();
+  } catch (err) {
+    console.warn('解码失败', err);
+    state.originalBuffer = null;
+    setPill('bad', '❌ 解码失败：该文件格式此浏览器不支持，请换 mp3 / wav / m4a 试试');
+    updateEnableStates();
+  }
+  e.target.value = '';
+});
+
+/* --- 试听 / 实时对比 / RTA 探测 / 音量 / 选项卡 / 导出 --- */
+$('#playPauseBtn').addEventListener('click', () => Live.toggle());
+$('#stopBtn').addEventListener('click', () => Live.stop());
+
+// 前/后实时对比：只切参数路由，绝不重播，进度不断
+$$('.cmp-row .cmp').forEach(btn => btn.addEventListener('click', () => {
+  const key = btn.dataset.cmp;
+  state.cmp[key] = state.cmp[key] === 'after' ? 'before' : 'after';
+  if (key === 'gate' || key === 'all') resetGateRuntime(Live);
+  applyRouting();
+  updateCmpUi(); updateTransport();
+  if (key === 'gate' || key === 'all') drawGateRta();
+}));
+
+// 各面板 RTA 的 Pre / Post 探测点切换
+$$('.prepost').forEach(box => {
+  const which = box.dataset.rta;
+  box.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+    state.rta[which] = btn.dataset.pp;
+    box.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === btn));
+    if (which === 'gate') drawGateRta();
+    else if (which === 'eq') mainEq.draw();
+    else revEq.draw();
+  }));
+});
+
+$('#volRange').addEventListener('input', () => {
+  $('#volLab').textContent = $('#volRange').value + '%';
+  Live.setVolume();
+});
+$$('#mainTabs button').forEach(b => b.addEventListener('click', () => {
+  $$('#mainTabs button').forEach(x => x.classList.toggle('sel', x === b));
+  $$('.panel').forEach(p => p.classList.remove('active'));
+  $('#panel-' + b.dataset.tab).classList.add('active');
+  state.activeTab = b.dataset.tab;
+  // 隐藏面板中的 canvas 宽度为 0，切换后重绘
+  mainEq.draw(); revEq.draw(); drawWave(); drawGateRta(); drawPlayWave();
+}));
+$$('#brChips button').forEach(b => b.addEventListener('click', () => {
+  $$('#brChips button').forEach(x => x.classList.remove('sel'));
+  b.classList.add('sel');
+  state.bitrate = +b.dataset.br;
+  $('#brLab').textContent = state.bitrate + ' kbps';
+}));
+$('#expWavBtn').addEventListener('click', () => doExport('wav'));
+$('#expMp3Btn').addEventListener('click', () => doExport('mp3'));
+
+function syncAllUi() {
+  $('#gateOn').checked = state.gate.on;
+  $('#gateTh').value = state.gate.threshold;
+  $('#gateRed').value = state.gate.reduction;
+  $('#gateRatio').value = state.gate.ratio;
+  $('#gateAtk').value = state.gate.attack;
+  $('#gateHold').value = state.gate.hold;
+  $('#gateRel').value = state.gate.release;
+  $('#gateThLab').textContent = state.gate.threshold + 'dB';
+  $('#gateRedLab').textContent = gateReductionText(state.gate.reduction);
+  $('#gateRatioLab').textContent = gateRatioText(state.gate.ratio);
+  $('#gateAtkLab').textContent = state.gate.attack + 'ms';
+  $('#gateHoldLab').textContent = state.gate.hold + 'ms';
+  $('#gateRelLab').textContent = state.gate.release + 'ms';
+  $('#eqToggleBtn').textContent = mainEq.enabled ? 'EQ 取消' : 'EQ 作用';
+  $('#eqToggleBtn').classList.toggle('primary', !mainEq.enabled);
+  $$('#brChips button').forEach(x => x.classList.toggle('sel', +x.dataset.br === state.bitrate));
+  $('#brLab').textContent = state.bitrate + ' kbps';
+  $$('.prepost').forEach(box => {
+    const which = box.dataset.rta;
+    box.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x.dataset.pp === state.rta[which]));
+  });
+  updateCmpUi();
+  syncChorusUi();
+  syncVerbSliderLabels();
+  syncCutUi();
+  updateExpSummary();
+}
+
+window.addEventListener('resize', () => { mainEq.draw(); revEq.draw(); drawWave(); drawGateRta(); drawPlayWave(); });
+refreshPresetSelect();
+syncRevEqFromSliders();
+syncAllUi();
+updateEnableStates();
+</script>
+</body>
+</html>
